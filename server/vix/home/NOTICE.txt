@@ -1,0 +1,7 @@
+Vix. Built with Qwen.
+
+Her trained files (model/vix-3b) are based on Qwen2.5-Coder-3B-Instruct, which is under the
+Qwen Research License: non-commercial use only.
+
+Training data: nvidia/OpenCodeInstruct (CC-BY-4.0), ise-uiuc/Magicoder-OSS-Instruct-75K (MIT),
+glaiveai/glaive-code-assistant (Apache-2.0), HuggingFaceM4/WebSight (CC-BY-4.0).

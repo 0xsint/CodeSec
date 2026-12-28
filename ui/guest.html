@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>CodeSec — shared project</title><!--embed-->
+<style>
+:root{color-scheme:dark;--bg:#0b0e14;--side:#0a0e17;--bar:#10151f;--raised:#141a28;--hover:#1c2436;--chosen:#1c2740;--line:#1c2433;--edge:#28334a;--text:#d4d9e6;--strong:#e3e8f5;--muted:#8592b3;--faint:#7886ab;--accent:#39d6c9;--on-accent:#06211f;--alert-bg:#2a1620;--alert-line:#5c2740;--alert-text:#ffb4c6;--dirty:#f0cf4c;--error:#ff8a8a;
+--k:#c792ea;--s:#e0a37e;--n:#b5cea8;--c:#6f8f6a;--f:#e6db8f;--t:#5fd0c0;--p:#7cc4ff}
+/* Each guest chooses light or dark (setColours below); it starts as their own system has it. */
+@media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#f8f9fc;--side:#eef1f7;--bar:#eaeef6;--raised:#ffffff;--hover:#dde4f0;--chosen:#d6e2f8;--line:#d5dbe7;--edge:#b9c2d4;--text:#1f2737;--strong:#0d1420;--muted:#56617a;--faint:#5a647c;--accent:#0a766e;--on-accent:#ffffff;--alert-bg:#fdeaee;--alert-line:#eab4c0;--alert-text:#95203c;--dirty:#7d5c00;--error:#b3261e;
+--k:#8a2fb3;--s:#a3440f;--n:#1a6b3a;--c:#5b7553;--f:#785a00;--t:#0a6f79;--p:#1560b8}}
+*,::before{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text);font:13px/1.5 "Cascadia Code",Consolas,ui-monospace,Menlo,monospace;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:1px solid transparent;border-radius:4px;padding:4px 10px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}
+input,select,#vixText{background:var(--raised);border:1px solid var(--edge);border-radius:4px;padding:5px 8px}
+:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+.main{background:var(--accent);color:var(--on-accent)}
+.quiet{background:var(--raised);border-color:var(--edge)}
+.icon{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+h2{margin:0;font-size:11.5px;font-weight:400;color:var(--muted);flex:1}
+
+header{flex:none;height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--bar);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top);box-sizing:content-box}
+header b{color:var(--accent)}
+#people{display:flex;gap:4px;max-width:45%;overflow-x:auto;scrollbar-width:none}
+#people:empty{display:none}
+#people button{flex:none;display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;color:var(--text)}
+#people button:hover{background:var(--hover)}
+#people i{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;color:#10151f}
+#people span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#people small{font-size:11px;color:var(--faint);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#goto{flex:0 1 420px;margin:0 auto;height:26px;padding:0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--muted)}
+#mode{color:var(--muted)}
+main{flex:1;min-height:0;display:flex}
+
+/* the bar of views */
+#panes{flex:none;width:48px;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line)}
+#panes button{height:48px;padding:0;border:0;border-left:2px solid transparent;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--faint)}
+#panes button:hover,#panes button.on{color:var(--strong)}
+#panes button.on{border-left-color:var(--accent)}
+#panes span{display:none;font-size:11px;line-height:1.2}
+#panes [data-pane=code]{display:none}
+#panes [data-pane=more]{margin-top:auto}
+
+.side{flex:none;width:270px;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+.head{flex:none;display:flex;align-items:center;gap:2px;height:36px;padding:0 6px 0 16px}
+.head button{padding:4px}
+.head button:hover:not(:disabled){background:var(--hover)}
+.head .icon{width:18px;height:18px}
+#newForm{padding:0 8px 6px;display:flex;gap:6px}
+#newForm input,#find{width:100%;min-width:0}
+#findBox{padding:0 8px 8px}
+.list{flex:1;overflow:auto;padding-bottom:12px;overscroll-behavior:contain}
+.row{display:flex;align-items:center;gap:6px;width:100%;height:23px;padding:0 10px 0 calc(10px + var(--deep,0)*12px);border:0;border-radius:0;text-align:left;white-space:nowrap}
+.row:hover{background:var(--raised)}
+.row.open{background:var(--chosen);color:var(--strong)}
+.row.secret{color:var(--muted)}
+.row .lock{width:16px;height:16px;flex:none}
+.row .name{overflow:hidden;text-overflow:ellipsis}
+.row .where{color:var(--faint);overflow:hidden;text-overflow:ellipsis;font-size:.92em}
+.chev{flex:none;width:14px;height:14px;transition:transform .1s}
+[aria-expanded=true]>.chev{transform:rotate(90deg)}
+.kind{flex:none;width:16px;text-align:center;font-size:10px;font-weight:700;color:var(--faint)}
+.empty{color:var(--muted);padding:8px 16px;margin:0}
+
+/* the editor */
+#editArea{flex:1;min-width:0;display:flex;flex-direction:column}
+#bar{flex:none;display:flex;align-items:stretch;height:36px;background:var(--bar);border-bottom:1px solid var(--line)}
+#tabs{flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none}
+#tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;display:flex;align-items:center;border-right:1px solid var(--line);border-top:1px solid transparent;color:var(--muted)}
+.tab.on{background:var(--bg);color:var(--strong);border-top-color:var(--accent)}
+.tab button{border:0;border-radius:0;height:100%}
+.tab .pick{padding:0 2px 0 12px;display:flex;align-items:center;gap:6px}
+.tab .x{padding:0 9px;color:var(--faint)}
+.tab .x:hover{color:var(--strong)}
+.tab.dirty .x::before{content:'●';color:var(--dirty)}
+.tab:not(.dirty) .x::before{content:'×';font-size:16px}
+#save{align-self:center;margin:0 8px}
+#fname{flex:none;padding:3px 16px;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#fname:empty{display:none}
+#banner{display:none;background:var(--alert-bg);color:var(--alert-text);padding:6px 12px;border-bottom:1px solid var(--alert-line)}
+#banner button{border-color:var(--alert-line);margin-left:6px}
+#code{flex:1;min-height:0;position:relative;font-size:var(--code-size,13px);line-height:1.5;--gutter:calc(var(--digits,2)*1ch + 34px)}
+#paint,#editor{position:absolute;inset:0;margin:0;padding:6px 14px 40px var(--gutter);border:0;font:inherit;line-height:inherit;letter-spacing:0;tab-size:4;white-space:pre;overflow-wrap:break-word}
+#editor{width:100%;height:100%;background:none;color:transparent;caret-color:var(--strong);resize:none;outline:0;overflow:auto;overscroll-behavior:contain}
+#editor::selection{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+#editor:disabled{opacity:1;-webkit-text-fill-color:transparent}
+#paint{right:auto;overflow:hidden;pointer-events:none;color:var(--text);z-index:1}
+#paint .l{width:max-content;min-width:calc(100% + var(--gutter));margin-left:calc(-1*var(--gutter));padding-left:var(--gutter);min-height:1.5em;counter-increment:line}
+#paint .l::before{content:counter(line);position:sticky;left:calc(-1*var(--gutter));float:left;width:var(--gutter);margin-left:calc(-1*var(--gutter));padding-right:22px;text-align:right;color:var(--faint);background:var(--bg);z-index:2}
+/* where the others' cursors are */
+#others{position:absolute;top:0;left:0;z-index:1}
+#others i{position:absolute;width:2px;margin-left:-1px}
+#others b{position:absolute;bottom:100%;left:0;padding:0 5px;border-radius:3px 3px 3px 0;color:#10151f;font:11px/16px system-ui,sans-serif;white-space:pre;animation:name 4s forwards}
+#others .top b{bottom:auto;top:0;border-radius:0 3px 3px 0}
+#others u{position:absolute;opacity:.25}
+@keyframes name{0%,80%{opacity:1}100%{opacity:0}}
+#paint .l.at::before{color:var(--strong)}
+#code.wrap #paint,#code.wrap #editor{white-space:pre-wrap}
+#code.wrap #paint .l{width:auto;min-width:0;position:relative}
+#code.wrap #paint .l::before{position:absolute;left:0;float:none;margin:0} /* a float would push a long first word down a line */
+#code.plain #paint{display:none}
+#code.plain #editor{color:var(--text);-webkit-text-fill-color:var(--text);padding-left:14px}
+@supports (-webkit-touch-callout:none){#paint{padding-left:calc(var(--gutter) + 3px);padding-right:17px}} /* an iPhone insets the text of a text area */
+.k{color:var(--k)}.s{color:var(--s)}.n{color:var(--n)}.c{color:var(--c)}.f{color:var(--f)}.t{color:var(--t)}.p{color:var(--p)}
+#hello{position:absolute;inset:0;z-index:2;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:14px;color:var(--muted);padding:20px;text-align:center}
+#keys{display:none}
+
+/* Vix */
+#vixPane{flex:none;width:340px;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#vixLog{flex:1;overflow:auto;padding:4px 14px;overflow-wrap:anywhere;overscroll-behavior:contain}
+#vixLog .you{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:7px 10px;margin:10px 0;white-space:pre-wrap}
+#vixLog .words{white-space:pre-wrap}
+#vixLog .note{color:var(--muted)}
+#vixLog pre{background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:8px;margin:6px 0;overflow:auto;overflow-wrap:normal;font:inherit}
+#vixLog .codeBar{display:flex;gap:6px;margin-bottom:8px}
+#vixLog .codeBar button{background:var(--raised);border-color:var(--edge);font-size:12px;padding:2px 8px}
+#vixForm{border-top:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:8px}
+#vixForm textarea{resize:none}
+#vixForm div{display:flex;gap:8px;align-items:center}
+#vixForm label{flex:1;color:var(--muted);display:flex;align-items:center;gap:8px}
+#vixForm label input{flex:none;margin:0}
+
+/* view options */
+#more .list{padding:4px 16px 16px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px}
+.opt>div{display:flex;align-items:center;gap:6px}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+
+footer{flex:none;display:flex;align-items:center;gap:16px;height:23px;background:var(--bar);border-top:1px solid var(--line);font-size:12px;color:var(--muted);padding-right:12px;white-space:nowrap}
+#live{align-self:stretch;display:flex;align-items:center;padding:0 10px;background:var(--accent);color:var(--on-accent)}
+#live.off{background:var(--alert-bg);color:var(--alert-text)}
+footer .gap{flex:1}
+#msg{position:fixed;left:50%;bottom:38px;transform:translateX(-50%);z-index:20;max-width:min(520px,calc(100vw - 24px));padding:9px 14px;background:var(--raised);border:1px solid var(--edge);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.35);overflow-wrap:anywhere}
+#msg:empty{display:none}
+
+#gate{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;place-content:center;padding:20px}
+#gate>div{display:grid;gap:14px;width:min(360px,calc(100vw - 40px))}
+#gate b{font-size:22px;color:var(--accent)}
+#gate form{display:flex;gap:8px}
+#gate input{flex:1;min-width:0}
+
+@media (max-width:1000px) and (min-width:761px){.side{width:220px}#vixPane{width:280px}}
+@media (min-width:761px) and (min-height:501px),(min-width:761px) and (pointer:fine){body[data-side=""] .side,body:not([data-side=files]) #treePane,body:not([data-side=find]) #findPane,body:not([data-side=more]) #more{display:none}}
+
+/* A tablet: room for everything, but fingers instead of a mouse. */
+@media (min-width:761px) and (min-height:501px) and (pointer:coarse){
+header{height:44px}
+#goto,#save{min-height:36px}
+#panes{width:56px}
+#panes button{height:56px}
+.head{height:48px}
+.head button{min-width:44px;min-height:44px;display:grid;place-items:center}
+.row{height:40px;font-size:14px}
+#bar{height:44px}
+.tab .x{min-width:40px}
+input:not([type=checkbox]),select,#vixText{font-size:16px;min-height:42px}
+input[type=checkbox]{width:22px;height:22px}
+.opt{min-height:52px}
+.opt button,#vixForm button,#newForm button{min-width:42px;min-height:42px}
+body.typing[data-pane=code] #keys{flex:none;display:flex;overflow-x:auto;scrollbar-width:none;background:var(--bar);border-top:1px solid var(--line);padding:4px;gap:4px}
+#keys button{flex:none;min-width:44px;min-height:42px;background:var(--raised);border-color:var(--edge);font-size:16px}
+}
+
+/* Phones, also held sideways: one thing at a time, picked in the bar, which moves to the bottom. (PHONE in the script is the same.) */
+@media (max-width:760px),(max-height:500px) and (pointer:coarse){
+body{overscroll-behavior:none}
+header{height:44px;gap:8px;padding-left:12px;padding-right:12px}
+header b,#people span,#people small{display:none}
+#people{max-width:50%}
+#people button{padding:0;min-width:40px;height:40px;justify-content:center}
+#people i{width:26px;height:26px;font-size:13px}
+#goto{flex:1;min-width:0;height:34px;margin:0}
+button,select{min-height:40px}
+input:not([type=checkbox]),select,#vixText{font-size:16px;min-height:42px} /* smaller, and an iPhone zooms in when it is tapped */
+input[type=checkbox]{width:22px;height:22px}
+main{flex-direction:column}
+body[data-pane=files] main>:not(#treePane,#panes),body[data-pane=find] main>:not(#findPane,#panes),body[data-pane=code] main>:not(#editArea,#panes),body[data-pane=vix] main>:not(#vixPane,#panes),body[data-pane=more] main>:not(#more,#panes){display:none!important}
+.side,#vixPane{width:100%;flex:1;border:0}
+#editArea{min-height:0}
+#panes{order:9;width:auto;flex-direction:row;border-right:0;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#panes button{flex:1;min-width:0;height:54px;border:0;border-top:2px solid transparent}
+#panes button.on{border-top-color:var(--accent);color:var(--accent)}
+#panes span{display:block}
+#panes [data-pane=code]{display:flex}
+#panes [data-pane=more]{margin:0}
+.head{height:48px;padding-right:8px}
+.head button{min-width:44px;min-height:44px;display:grid;place-items:center}
+.head .icon{width:22px;height:22px}
+.row{height:44px;font-size:15px;gap:8px;padding-left:calc(16px + var(--deep,0)*14px)}
+.kind{width:20px;font-size:11px}
+#bar{height:44px}
+.tab .x{min-width:40px}
+.tab .x::before{font-size:18px}
+#save{min-height:34px;padding:0 14px}
+#vixLog{font-size:14px}
+.opt{min-height:52px;font-size:15px}
+footer{display:none}
+#msg{bottom:calc(68px + env(safe-area-inset-bottom))}
+body.typing #panes,body.typing #fname{display:none} /* the keyboard leaves little room */
+body.typing #msg{bottom:58px}
+body.typing[data-pane=code] #keys{flex:none;display:flex;overflow-x:auto;scrollbar-width:none;background:var(--bar);border-top:1px solid var(--line);padding:4px;gap:4px}
+#keys button{flex:none;min-width:42px;padding:0 8px;background:var(--raised);border-color:var(--edge);font-size:16px}
+}
+/* Held sideways there is little height: the bar goes to the side, and the notch is kept clear. */
+@media (max-height:500px) and (pointer:coarse){
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+main{flex-direction:row}
+header{height:42px}
+#goto{min-height:34px;height:34px}
+#panes{order:0;flex-direction:column;width:58px;border-top:0;border-right:1px solid var(--line);padding:0;overflow-y:auto}
+#panes button{flex:1 0 40px;height:auto;min-height:40px;border-top:0;border-left:2px solid transparent}
+#panes button.on{border-left-color:var(--accent)}
+#panes span{display:none}
+#bar{height:38px}
+#fname{display:none}
+.head{height:44px}
+.row{height:40px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>
+// In the head, so that the page is never drawn in the other colours first.
+const lightRule = [...document.styleSheets[0].cssRules].find((r) => r.media);
+function setColours(choice) { lightRule.media.mediaText = choice === 'light' ? 'all' : 'not all'; }
+let colours = matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark';
+try { const saved = localStorage.getItem('codesec-colours'); if (saved === 'light' || saved === 'dark') colours = saved; } catch { /* storage is blocked: not remembered */ }
+setColours(colours);
+</script></head>
+<body>
+<div id="gate"><div><b>CodeSec</b><div id="gate-msg" role="status">Connecting…</div><form id="gate-form" hidden><input id="gate-token" aria-label="Token" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="token"><button class="main">Open</button></form><form id="name-form" hidden><input id="gate-name" aria-label="Your name" maxlength="40" autocomplete="nickname" placeholder="your name"><button class="main">Ask to join</button></form></div></div>
+<header id="app-header" hidden><b>CodeSec</b><button id="goto" class="quiet">Go to file…</button><div id="people" role="group" aria-label="Who is here"></div><span id="mode"></span></header>
+<main id="app-main" hidden>
+  <nav id="panes" aria-label="Views">
+    <button data-pane="files" title="Files"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3.5h7l4 4V17H8zM15 3.5V8h4M8 7H5v13.5h10.5V17"/></svg><span>Files</span></button>
+    <button data-pane="find" title="Go to file (Ctrl+P)"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><span>Find</span></button>
+    <button data-pane="code" title="Code"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14"/></svg><span>Code</span></button>
+    <button data-pane="vix" title="Vix" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg><span>Vix</span></button>
+    <button data-pane="more" title="View options"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Options</span></button>
+  </nav>
+  <section class="side" id="treePane" aria-label="Files">
+    <div class="head"><h2>Files</h2>
+      <button id="newFile" title="New file" aria-label="New file"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5H6v-17h7l4 4V12M13 3.5V8h4M17.5 15v6M14.5 18h6"/></svg></button>
+      <button id="newFolder" title="New folder" aria-label="New folder"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19H3.5V5.5H10l2 2.5h8.5v5M17.5 15v6M14.5 18h6"/></svg></button></div>
+    <form id="newForm" hidden><input id="newName" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="main">Create</button></form>
+    <div class="list" id="tree"></div>
+  </section>
+  <section class="side" id="findPane" aria-label="Go to file">
+    <div class="head"><h2>Go to file</h2></div>
+    <div id="findBox"><input id="find" type="search" aria-label="Part of the file's name" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="part of its name"></div>
+    <div class="list" id="found"></div>
+  </section>
+  <section class="side" id="more" aria-label="View options">
+    <div class="head"><h2>View options</h2></div>
+    <div class="list">
+      <div class="opt"><label for="colours">Colours</label><select id="colours"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+      <div class="opt"><span>Text size</span><div><button class="quiet" id="smaller" aria-label="Smaller text">A−</button><output id="size"></output><button class="quiet" id="bigger" aria-label="Bigger text">A+</button></div></div>
+      <div class="opt"><label for="wrap">Wrap long lines</label><input type="checkbox" id="wrap"></div>
+      <div class="opt" id="vixOpt" hidden><label for="vixShow">Show Vix</label><input type="checkbox" id="vixShow"></div>
+      <p class="empty" style="padding:12px 0">These only change what you see.</p>
+    </div>
+  </section>
+  <section id="editArea" aria-label="Editor">
+    <div id="bar"><div id="tabs"></div><button id="save" class="main" title="Save (Ctrl+S)" disabled>Save</button></div>
+    <div id="fname"></div>
+    <div id="banner">This file changed on the host. <button id="reload">Reload and discard your edits</button></div>
+    <div id="code"><textarea id="editor" aria-label="Code" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" disabled></textarea><div id="paint" aria-hidden="true"></div>
+      <div id="hello"><div>No file is open.</div><button class="quiet" id="helloFiles">Browse files</button></div></div>
+    <div id="keys" role="toolbar" aria-label="Keys for code"></div>
+  </section>
+  <aside id="vixPane" aria-label="Vix" hidden>
+    <div class="head"><h2>Vix</h2><button id="vixNew" title="Start a new conversation">New chat</button></div>
+    <div id="vixLog" aria-live="polite"><p class="note">Vix is a small coding assistant that runs on the host's computer. She can talk about code, but she cannot open, change or run files. She makes mistakes, so check her work.</p></div>
+    <form id="vixForm"><textarea id="vixText" aria-label="Message to Vix" rows="3" maxlength="4000" placeholder="Ask Vix about code"></textarea><div><label><input type="checkbox" id="vixFile" checked> show her the open file</label><button id="vixStop" class="quiet" type="button" hidden>Stop</button><button id="vixSend" class="main">Send</button></div></form>
+  </aside>
+</main>
+<footer id="foot" hidden><span id="live"></span><span id="footMode"></span><span class="gap"></span><span id="place"></span><span id="lang"></span></footer>
+<div id="msg" role="status"></div>
+<script>
+/*live-ot*/
+</script>
+<script>
+const byId = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const keep = (key, value) => { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch { /* not remembered */ } return null; };
+const token = params.get('token') || '';
+let guest = ''; // this person's own key, once they asked to come in; it still works after a reload
+const GUEST_KEY = 'codesec-guest-' + token;
+try { guest = sessionStorage.getItem(GUEST_KEY) || ''; } catch { /* asks again after a reload */ }
+let removed = false;
+let curPath = null, readOnly = true;
+let cur = null;             // the LiveClient of the file on screen
+const clients = new Map();  // path -> LiveClient, one for each tab, so switching files loses nothing
+const ed = byId('editor');
+let sayTimer = null;
+const say = (text) => { byId('msg').textContent = text; clearTimeout(sayTimer); if (text) sayTimer = setTimeout(() => say(''), text.length < 20 ? 1800 : 6000); };
+const wsOpen = () => !!ws && ws.readyState === WebSocket.OPEN;
+
+function api(path, opts) {
+  const sep = path.includes('?') ? '&' : '?';
+  const url = '/api/' + path + sep + 'token=' + encodeURIComponent(token) + (guest ? '&guest=' + encodeURIComponent(guest) : '');
+  return fetch(url, opts).then(async (r) => {
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || r.statusText);
+    return body;
+  });
+}
+
+/* ---------------- views ---------------- */
+// On a phone one pane fills the screen, body[data-pane]. With more room the code always shows,
+// and body[data-side] is what is beside it, or empty.
+const PHONE = matchMedia('(max-width:760px),(max-height:500px) and (pointer:coarse)');
+let vixOn = false, vixHidden = keep('codesec-vix') ? keep('codesec-vix') === 'hidden' : innerWidth > 760 && innerWidth <= 1000; // little room beside the code
+function setPane(name) {
+  const { dataset } = document.body;
+  dataset.pane = name;
+  if (['files', 'find', 'more'].includes(name)) dataset.side = name;
+  markPanes();
+  if (name === 'find') { drawFound(); byId('find').focus(); byId('find').select(); }
+  if (name === 'code') { sync(); showTab(); }
+}
+function markPanes() {
+  const { pane, side } = document.body.dataset;
+  document.querySelectorAll('#panes button').forEach((b) => {
+    const name = b.dataset.pane;
+    const on = PHONE.matches ? name === pane : name === side || (name === 'vix' && vixOn && !vixHidden);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+}
+byId('panes').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const { pane } = b.dataset;
+  if (!PHONE.matches && pane === 'vix') { hideVix(!vixHidden); return; }
+  if (!PHONE.matches && pane === document.body.dataset.side) { document.body.dataset.side = ''; markPanes(); sync(); return; } // the one shown closes
+  if (pane === 'vix') hideVix(false);
+  setPane(pane);
+};
+byId('goto').onclick = () => setPane('find');
+byId('helloFiles').onclick = () => setPane('files');
+
+let codeSize = Number(keep('codesec-size')) || 13;
+let wrapped = keep('codesec-wrap') ? keep('codesec-wrap') === 'on' : PHONE.matches;
+function applyCodeView(remember) {
+  const view = takeView();
+  codeSize = Math.min(24, Math.max(9, codeSize));
+  document.documentElement.style.setProperty('--code-size', codeSize + 'px');
+  byId('size').textContent = codeSize;
+  byId('wrap').checked = wrapped;
+  byId('code').classList.toggle('wrap', wrapped);
+  ed.wrap = wrapped ? 'soft' : 'off';
+  putView(view);
+  sync();
+  if (remember) { keep('codesec-size', codeSize); keep('codesec-wrap', wrapped ? 'on' : 'off'); }
+}
+byId('smaller').onclick = () => { codeSize--; applyCodeView(true); };
+byId('bigger').onclick = () => { codeSize++; applyCodeView(true); };
+byId('wrap').onchange = () => { wrapped = byId('wrap').checked; applyCodeView(true); };
+byId('colours').value = colours;
+byId('colours').onchange = () => { setColours(byId('colours').value); keep('codesec-colours', byId('colours').value); };
+// An iPhone lays its keyboard over the page instead of making room for it.
+function fitKeyboard() {
+  const fit = PHONE.matches && visualViewport.scale === 1;
+  document.body.style.height = fit ? visualViewport.height + 'px' : '';
+  if (fit) scrollTo(0, 0);
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', fitKeyboard);
+ed.onfocus = () => document.body.classList.add('typing');
+ed.onblur = () => document.body.classList.remove('typing');
+
+/* ---------------- files ---------------- */
+const KINDS = { js: ['JS', '#e6c84f'], mjs: ['JS', '#e6c84f'], cjs: ['JS', '#e6c84f'], jsx: ['JS', '#5fd0f0'], ts: ['TS', '#4fa0e8'], tsx: ['TS', '#5fd0f0'], json: ['{}', '#e6c84f'], html: ['<>', '#ef7f52'], htm: ['<>', '#ef7f52'], vue: ['V', '#58c08a'], css: ['#', '#5aa9e6'], scss: ['#', '#e07ba5'], md: ['M', '#6fb1e8'], py: ['PY', '#5aa9e6'], go: ['GO', '#5fd0f0'], rs: ['RS', '#e09468'], php: ['P', '#a58fe0'], rb: ['RB', '#ef6f6f'], java: ['J', '#ef7f52'], c: ['C', '#5aa9e6'], h: ['H', '#b08fe0'], cpp: ['C+', '#5aa9e6'], cs: ['C#', '#7fc47a'], sh: ['$', '#7fc47a'], ps1: ['>_', '#5aa9e6'], sql: ['DB', '#e07ba5'], yml: ['Y', '#c98ae0'], yaml: ['Y', '#c98ae0'], lua: ['L', '#5a8de6'], gd: ['G', '#5aa9e6'] };
+const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
+const extOf = (path) => (/\.([^./]+)$/.exec(path) || [, ''])[1].toLowerCase();
+function kindOf(path) {
+  const mark = document.createElement('span');
+  const [text, colour] = KINDS[extOf(path)] || ['≡', ''];
+  mark.className = 'kind'; mark.textContent = text; mark.setAttribute('aria-hidden', 'true');
+  if (colour) mark.style.color = 'color-mix(in srgb,' + colour + ' 78%,var(--strong))';
+  return mark;
+}
+function span(cls, text) { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; }
+function rowFor(path, deep) {
+  const row = document.createElement('button');
+  row.className = 'row file' + (path === curPath ? ' open' : '');
+  row.dataset.path = path;
+  row.title = path;
+  row.style.setProperty('--deep', deep);
+  row.append(kindOf(path), span('name', nameOf(path)));
+  row.onclick = () => openFile(path);
+  return row;
+}
+const LOCK = '<svg class="icon lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+const CHEVRON = '<svg class="icon chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>';
+const openDirs = new Set(); // folders this person has unfolded, kept when the tree is redrawn
+let files = []; // every file's path
+function renderTree(node, container, deep = 0) {
+  for (const child of node.children) {
+    if (child.secret) {
+      const row = document.createElement('button');
+      row.className = 'row secret';
+      row.style.setProperty('--deep', deep);
+      row.innerHTML = LOCK;
+      row.prepend(span('chev', ''));
+      row.append(span('name', child.name));
+      row.title = 'Kept secret by the host';
+      row.setAttribute('aria-label', child.name + ', kept secret by the host');
+      row.onclick = () => say('The host keeps ' + child.name + ' secret.');
+      container.append(row);
+      continue;
+    }
+    if (child.type !== 'dir') { files.push(child.path); const row = rowFor(child.path, deep); row.prepend(span('chev', '')); container.append(row); continue; }
+    const row = document.createElement('button');
+    row.className = 'row dir';
+    row.style.setProperty('--deep', deep);
+    row.innerHTML = CHEVRON;
+    row.append(span('name', child.name));
+    const kids = document.createElement('div');
+    const show = (on) => { kids.hidden = !on; row.setAttribute('aria-expanded', on); };
+    show(openDirs.has(child.path));
+    row.onclick = () => { const on = kids.hidden; if (on) openDirs.add(child.path); else openDirs.delete(child.path); show(on); };
+    renderTree(child, kids, deep + 1);
+    container.append(row, kids);
+  }
+}
+async function loadTree() {
+  const r = await api('tree');
+  const tree = byId('tree');
+  const top = tree.scrollTop;
+  tree.replaceChildren();
+  files = [];
+  renderTree(r.tree, tree);
+  if (!files.length && !tree.children.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'This folder is empty.'; tree.append(p); }
+  tree.scrollTop = top;
+  if (document.body.dataset.pane === 'find') drawFound();
+}
+/** Files with these letters in this order; the ones that have them together, and in the name, come first. */
+function matching(query) {
+  const q = query.toLowerCase().replace(/\s+/g, '');
+  if (!q) return [...clients.keys(), ...files.filter((f) => !clients.has(f))].slice(0, 200);
+  const scored = [];
+  for (const f of files) {
+    const low = f.toLowerCase(), name = nameOf(low);
+    let score = name.startsWith(q) ? 0 : name.includes(q) ? 1 : low.includes(q) ? 2 : 3;
+    if (score === 3) { let at = -1; for (const ch of q) { at = low.indexOf(ch, at + 1); if (at < 0) break; } if (at < 0) continue; }
+    scored.push([score * 1000 + f.length, f]);
+  }
+  return scored.sort((a, b) => a[0] - b[0]).slice(0, 200).map((x) => x[1]);
+}
+function drawFound() {
+  const rows = matching(byId('find').value).map((f) => { const row = rowFor(f, 0); if (f.includes('/')) row.append(span('where', f.slice(0, f.lastIndexOf('/')))); return row; });
+  if (!rows.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No file has that in its name.'; rows.push(p); }
+  byId('found').replaceChildren(...rows);
+}
+byId('find').oninput = drawFound;
+byId('find').onkeydown = (e) => {
+  const first = byId('found').querySelector('.row');
+  if (e.key === 'Enter' && first) { e.preventDefault(); first.click(); }
+  if (e.key === 'ArrowDown' && first) { e.preventDefault(); first.focus(); }
+};
+document.querySelectorAll('.list').forEach((list) => { list.onkeydown = (e) => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step || !e.target.matches('.row')) return;
+  const rows = [...list.querySelectorAll('.row')].filter((r) => r.offsetParent);
+  const next = rows[rows.indexOf(e.target) + step];
+  e.preventDefault();
+  if (next) next.focus();
+}; });
+
+let making = null; // 'file' or 'folder' while its name is being typed
+function startNew(kind) {
+  if (readOnly) return;
+  making = kind;
+  byId('newForm').hidden = false;
+  byId('newName').placeholder = kind === 'file' ? 'src/util.js' : 'src/utils';
+  byId('newName').setAttribute('aria-label', 'Path of the new ' + kind);
+  byId('newName').value = '';
+  byId('newName').focus();
+}
+const endNew = () => { making = null; byId('newForm').hidden = true; };
+byId('newFile').onclick = () => startNew('file');
+byId('newFolder').onclick = () => startNew('folder');
+byId('newName').onkeydown = (e) => { if (e.key === 'Escape') endNew(); };
+byId('newForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const rel = byId('newName').value.trim();
+  if (!rel || !making) return;
+  try {
+    if (making === 'file') await api('file?path=' + encodeURIComponent(rel) + '&create=1', { method: 'POST', body: '' });
+    else await api('mkdir?path=' + encodeURIComponent(rel), { method: 'POST' });
+    const parts = rel.split('/').slice(0, -1);
+    parts.forEach((_, i) => openDirs.add(parts.slice(0, i + 1).join('/')));
+    const isFile = making === 'file';
+    endNew();
+    await loadTree();
+    if (isFile) await openFile(rel);
+  } catch (err) { say(String(err.message || err)); }
+};
+
+/* ---------------- colours of the code ---------------- */
+const words = (text) => new Set(text.split(' '));
+const C_LIKE = { line: '//', block: ['/*', '*/'], words: words('abstract as async await break case catch class const continue debugger default delete do else enum export extends extern false final finally for foreach from func function get go goto if implements import in instanceof interface internal is let match mut namespace new nil null of operator override package private protected pub public readonly return self set static struct super switch this throw throws trait true try type typeof undefined union unsafe use using var virtual void where while with yield fn impl loop mod move ref crate dyn defer chan map range select fallthrough echo print require include int long short char bool boolean float double string byte unsigned signed') };
+const HASH = { line: '#', words: words('and as assert async await begin break case class continue def del do done elif else elsif end ensure esac except export extends false fi finally for from func function global if import in is lambda local match module next nil none None not null or pass raise require rescue return self signal static super then True False true try unless until var when while with yield echo set') };
+const LANGS = { js: ['JavaScript', C_LIKE], ts: ['TypeScript', C_LIKE], java: ['Java', C_LIKE], c: ['C', C_LIKE], h: ['C', C_LIKE], cpp: ['C++', C_LIKE], cs: ['C#', C_LIKE], go: ['Go', C_LIKE], rs: ['Rust', C_LIKE], php: ['PHP', C_LIKE], swift: ['Swift', C_LIKE], kt: ['Kotlin', C_LIKE], scss: ['SCSS', C_LIKE], css: ['CSS', { block: ['/*', '*/'], css: true, words: words('important') }], json: ['JSON', { words: words('true false null'), json: true }], py: ['Python', { ...HASH, triple: true }], rb: ['Ruby', HASH], sh: ['Shell', HASH], ps1: ['PowerShell', HASH], yml: ['YAML', { ...HASH, yaml: true, words: words('true false null yes no') }], toml: ['TOML', { ...HASH, words: words('true false') }], gd: ['GDScript', HASH], sql: ['SQL', { line: '--', block: ['/*', '*/'], anyCase: true, words: words('select from where insert into values update set delete create table alter drop index view join left right inner outer on as and or not null is in like limit order by group having distinct union all primary key foreign references default case when then else end begin commit integer text varchar int') }], lua: ['Lua', { line: '--', words: words('and break do else elseif end false for function goto if in local nil not or repeat return then true until while') }], html: ['HTML', { block: ['<!--', '-->'], tags: true }], xml: ['XML', { block: ['<!--', '-->'], tags: true }], md: ['Markdown', { md: true }] };
+Object.assign(LANGS, { mjs: LANGS.js, cjs: LANGS.js, jsx: LANGS.js, tsx: LANGS.ts, hpp: LANGS.cpp, cc: LANGS.cpp, bash: LANGS.sh, yaml: LANGS.yml, htm: LANGS.html, vue: LANGS.html, svg: LANGS.xml });
+const escapeHtml = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const mark = (cls, t) => '<span class="' + cls + '">' + escapeHtml(t) + '</span>';
+/** One line as HTML. `state` is what an earlier line left open: '' or the text that closes it. */
+function paintLine(line, lang, state) {
+  if (!lang) return [escapeHtml(line), ''];
+  let out = '', i = 0;
+  if (state) {
+    const end = line.indexOf(state);
+    const cls = state === '*/' || state === '-->' ? 'c' : 's';
+    if (end < 0) return [mark(cls, line), state];
+    i = end + state.length;
+    out = mark(cls, line.slice(0, i));
+  }
+  if (lang.md) { const cls = /^#{1,6}\s/.test(line) ? 'k' : /^\s*(```|>)/.test(line) ? 'c' : ''; if (cls) return [mark(cls, line), '']; }
+  while (i < line.length) {
+    const rest = line.slice(i), ch = rest[0];
+    let m;
+    if (lang.block && rest.startsWith(lang.block[0])) {
+      const end = line.indexOf(lang.block[1], i + lang.block[0].length);
+      if (end < 0) return [out + mark('c', rest), lang.block[1]];
+      out += mark('c', line.slice(i, end + lang.block[1].length)); i = end + lang.block[1].length; continue;
+    }
+    if (lang.line && rest.startsWith(lang.line) && !(lang.line === '#' && i && !/\s/.test(line[i - 1]))) return [out + mark('c', rest), ''];
+    if (lang.triple && (m = /^("{3}|'{3})/.exec(rest))) {
+      const end = line.indexOf(m[1], i + 3);
+      if (end < 0) return [out + mark('s', rest), m[1]];
+      out += mark('s', line.slice(i, end + 3)); i = end + 3; continue;
+    }
+    if (ch === '`' && lang === C_LIKE) {
+      m = /^`(?:[^`\\]|\\.)*`/.exec(rest);
+      if (!m) return [out + mark('s', rest), '`'];
+    } else if (lang.md) m = /^(`[^`]*`|\*\*[^*]+\*\*|\[[^\]]*\]\([^)]*\))/.exec(rest);
+    else if (!lang.tags || /<[^>]*$/.test(line.slice(0, i))) m = ch === '"' || ch === "'" ? /^(["'])(?:(?!\1)[^\\]|\\.)*\1?/.exec(rest) : null;
+    else m = null;
+    if (m) { const isKey = lang.json && /^\s*:/.test(rest.slice(m[0].length)); out += mark(isKey ? 'p' : 's', m[0]); i += m[0].length; continue; }
+    if (lang.tags && (m = /^<\/?[\w:-]+|^\/?>/.exec(rest))) { out += mark('p', m[0]); i += m[0].length; continue; }
+    if ((m = /^(?:0x[\da-f]+|#[\da-f]{3,8}\b|\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?[a-z%]*)/i.exec(rest)) && !lang.md && !lang.tags && (ch !== '#' || lang.css)) { out += mark('n', m[0]); i += m[0].length; continue; }
+    if ((m = /^[\p{L}_$][\p{L}\p{N}_$-]*/u.exec(rest))) {
+      let word = m[0];
+      if (!lang.css && !lang.yaml && !lang.tags && word.includes('-')) word = word.slice(0, word.indexOf('-'));
+      const after = rest.slice(word.length);
+      const cls = lang.words && lang.words.has(lang.anyCase ? word.toLowerCase() : word) ? 'k' : (lang.css || lang.yaml) && /^\s*:/.test(after) ? 'p' : lang.md || lang.tags ? '' : /^\s*\(/.test(after) ? 'f' : /^[A-Z][a-z]/.test(word) ? 't' : '';
+      out += cls ? mark(cls, word) : escapeHtml(word); i += word.length; continue;
+    }
+    out += escapeHtml(ch); i++;
+  }
+  return [out, ''];
+}
+const paint = byId('paint');
+let painted = []; // for each line on screen: { text, from, to } with the state before and after it
+let paintedLang = null;
+const MOST = 300000; // characters; beyond this it is shown plain, so that typing stays quick
+/** Draws the lines that changed, and those after them for as long as that matters. */
+function drawCode() {
+  const text = ed.value;
+  const plain = text.length > MOST;
+  byId('code').classList.toggle('plain', plain);
+  if (plain) { paint.replaceChildren(); painted = []; return; }
+  const entry = LANGS[extOf(curPath || '')];
+  const lang = entry ? entry[1] : null;
+  if (lang !== paintedLang) { paint.replaceChildren(); painted = []; paintedLang = lang; }
+  const lines = text.split('\n');
+  let head = 0;
+  while (head < lines.length && head < painted.length && painted[head].text === lines[head]) head++;
+  let tail = 0;
+  while (tail < lines.length - head && tail < painted.length - head && painted[painted.length - 1 - tail].text === lines[lines.length - 1 - tail]) tail++;
+  const from = head, gone = painted.length - head - tail;
+  let state = head ? painted[head - 1].to : '';
+  const fresh = [];
+  const nodes = document.createDocumentFragment();
+  const make = (line) => { const [html, to] = paintLine(line, lang, state); const node = document.createElement('div'); node.className = 'l'; node.innerHTML = html || '\u200b'; const p = { text: line, from: state, to, node }; state = to; return p; };
+  for (let i = from; i < lines.length - tail; i++) { const p = make(lines[i]); fresh.push(p); nodes.append(p.node); }
+  for (const p of painted.slice(from, from + gone)) p.node.remove();
+  paint.insertBefore(nodes, paint.children[from] || null);
+  painted = painted.slice(0, from).concat(fresh, painted.slice(from + gone));
+  for (let i = from + fresh.length; i < painted.length && painted[i].from !== state; i++) { const old = painted[i]; const p = make(old.text); old.node.replaceWith(p.node); painted[i] = p; }
+  byId('code').style.setProperty('--digits', Math.max(2, String(lines.length).length));
+}
+/* ---- the others' cursors ---- */
+let people = []; // everybody else, with the file and line they are at
+const layer = document.createElement('div');
+layer.id = 'others';
+/** The place before character `col` of a drawn line, as a rectangle on the screen. */
+function charRect(node, col) {
+  const range = document.createRange();
+  const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let left = col, text, last = null;
+  while ((text = walk.nextNode())) {
+    if (left < text.length) {
+      range.setStart(text, left); range.setEnd(text, left + 1);
+      const [r] = range.getClientRects();
+      if (r) return { x: r.left, y: r.top, h: r.height };
+    }
+    left -= text.length; last = text;
+  }
+  if (!last) return null;
+  range.selectNodeContents(last);
+  const all = range.getClientRects(), r = all[all.length - 1];
+  return r ? { x: last.data === '\u200b' ? r.left : r.right, y: r.top, h: r.height } : null;
+}
+function drawOthers() {
+  layer.replaceChildren();
+  if (!cur || !cur.others.size || !painted.length) return;
+  if (layer.parentNode !== paint) paint.append(layer);
+  const base = paint.getBoundingClientRect();
+  const put = (tag, x, y, h, colour) => { const n = document.createElement(tag); n.style.cssText = 'left:' + (x - base.left + paint.scrollLeft) + 'px;top:' + (y - base.top + paint.scrollTop) + 'px;height:' + h + 'px;background:' + colour; layer.append(n); return n; };
+  let seen = 0, end = painted.length; // the first line on screen
+  while (seen < end) { const mid = (seen + end) >> 1; const n = painted[mid].node; if (n.offsetTop + n.offsetHeight < paint.scrollTop) seen = mid + 1; else end = mid; }
+  for (const o of cur.others.values()) {
+    const colour = LiveOT.COLOURS[o.colour % LiveOT.COLOURS.length];
+    const head = LiveOT.placeOf(cur.text, o.head);
+    if (o.anchor !== o.head) {
+      const from = LiveOT.placeOf(cur.text, Math.min(o.anchor, o.head)), to = LiveOT.placeOf(cur.text, Math.max(o.anchor, o.head));
+      for (let i = Math.max(from.line, seen); i <= to.line && painted[i] && painted[i].node.offsetTop < paint.scrollTop + paint.clientHeight; i++) {
+        const a = charRect(painted[i].node, i === from.line ? from.col : 0), b = charRect(painted[i].node, i === to.line ? to.col : painted[i].text.length);
+        if (!a || !b) continue;
+        if (a.y === b.y) put('u', a.x, a.y, a.h, colour).style.width = Math.max(4, b.x - a.x) + 'px';
+        else { const box = painted[i].node.getBoundingClientRect(); put('u', box.left, a.y, b.y + b.h - a.y, colour).style.width = box.width + 'px'; } // a wrapped line
+      }
+    }
+    const line = painted[head.line];
+    const r = line && charRect(line.node, head.col);
+    if (!r) continue;
+    const caret = put('i', r.x, r.y, r.h, colour);
+    if (!head.line) caret.className = 'top';
+    const name = document.createElement('b');
+    name.textContent = o.name; name.style.background = colour;
+    name.style.animationDelay = -(Date.now() - o.at) + 'ms'; // drawing it again does not show it again
+    caret.append(name);
+  }
+}
+let othersDue = 0;
+function othersSoon() { if (!othersDue) othersDue = requestAnimationFrame(() => { othersDue = 0; drawOthers(); }); }
+const chips = new Map(); // id -> button; kept, so that one does not vanish under a finger
+function drawPeople() {
+  for (const [id, b] of chips) if (!people.some((p) => p.id === id)) { b.remove(); chips.delete(id); }
+  for (const p of people) {
+    let b = chips.get(p.id);
+    if (!b) {
+      b = document.createElement('button');
+      b.append(document.createElement('i'), document.createElement('span'), document.createElement('small'));
+      b.onclick = () => goToPerson(p.id);
+      chips.set(p.id, b);
+      byId('people').append(b);
+    }
+    const [dot, name, place] = b.children;
+    dot.style.background = LiveOT.COLOURS[p.colour % LiveOT.COLOURS.length];
+    dot.textContent = [...p.name][0].toUpperCase();
+    name.textContent = p.name;
+    place.textContent = p.path ? nameOf(p.path) + ':' + (p.line + 1) : '';
+    b.title = p.path ? p.name + ' is in ' + p.path + ', line ' + (p.line + 1) + '. Go there.' : p.name + ' is not in a shared file.';
+    b.setAttribute('aria-label', b.title);
+  }
+}
+async function goToPerson(id) {
+  const p = people.find((x) => x.id === id);
+  if (!p) return;
+  if (!p.path) { say(p.name + ' is not in a shared file.'); return; }
+  if (p.path !== curPath) await openFile(p.path); else setPane('code');
+  if (curPath !== p.path) return; // it could not be opened
+  const node = painted[p.line] && painted[p.line].node;
+  ed.scrollTop = (node ? node.offsetTop : p.line * lineHeight()) - ed.clientHeight / 2;
+  sync();
+}
+
+/** Keeps the coloured text exactly under the real one. */
+function sync() {
+  paint.style.width = ed.clientWidth + 'px';
+  paint.style.height = ed.clientHeight + 'px';
+  paint.scrollTop = ed.scrollTop;
+  paint.scrollLeft = ed.scrollLeft;
+  if (cur && (cur.others.size || layer.firstChild)) othersSoon();
+}
+ed.addEventListener('scroll', sync, { passive: true });
+new ResizeObserver(sync).observe(ed);
+let atLine = null;
+function showPlace() {
+  if (!cur) { byId('place').textContent = ''; return; }
+  const before = ed.value.slice(0, ed.selectionStart).split('\n');
+  byId('place').textContent = 'Ln ' + before.length + ', Col ' + (before[before.length - 1].length + 1);
+  const p = painted[before.length - 1];
+  if (atLine !== p) { if (atLine) atLine.node.classList.remove('at'); if (p) p.node.classList.add('at'); atLine = p; }
+}
+/** Tells the others where this person is. */
+function look() {
+  if (!cur) return;
+  const [a, b] = [ed.selectionStart, ed.selectionEnd];
+  if (ed.selectionDirection === 'backward') cur.look(b, a); else cur.look(a, b);
+}
+document.addEventListener('selectionchange', () => { if (document.activeElement === ed) { showPlace(); look(); } });
+
+/* ---------------- editing ---------------- */
+function newClient(path, text) {
+  const c = new LiveOT.LiveClient({
+    path, text,
+    send: (msg) => { if (wsOpen()) ws.send(JSON.stringify(msg)); },
+    onRemote: (op, next) => { if (c === cur) showRemote(op, next); },
+    onState: () => { if (c === cur) updateBar(); },
+    onError: (text) => { if (!c.attached) c.failed = true; if (c === cur) say(text); },
+    onOthers: () => { if (c === cur) othersSoon(); },
+  });
+  return c;
+}
+
+// Where this person is in a file: their selection, and which line is at the top of the
+// view. Remembering the line, not just a distance in pixels, keeps the same code on
+// screen when lines are added or removed above it. (Where lines wrap, on phones, it is the distance.)
+const views = new Map(); // path -> view, for files not on screen
+const lineHeight = () => parseFloat(getComputedStyle(ed).lineHeight);
+function takeView() {
+  const text = ed.value;
+  const line = Math.max(0, Math.floor(ed.scrollTop / lineHeight()));
+  let anchor = 0;
+  for (let i = 0; i < line; i++) { const nl = text.indexOf('\n', anchor); if (nl < 0) break; anchor = nl + 1; }
+  return { text, anchor, top: ed.scrollTop, rest: ed.scrollTop - line * lineHeight(), left: ed.scrollLeft, start: ed.selectionStart, end: ed.selectionEnd, dir: ed.selectionDirection };
+}
+function putView(view, op) {
+  const at = (i) => (op ? LiveOT.moveIndex(op, i) : i);
+  // Always set the selection: a text area whose text was replaced puts it at the very
+  // end, and the next key press or focus would then scroll there.
+  ed.setSelectionRange(at(view.start), at(view.end), view.dir);
+  const line = ed.value.slice(0, at(view.anchor)).split('\n').length - 1;
+  ed.scrollTop = ed.wrap === 'soft' ? view.top : line * lineHeight() + view.rest;
+  ed.scrollLeft = view.left;
+}
+
+// Someone else typed: swap the text in, and stay where this person was.
+function showRemote(op, next) {
+  const view = takeView();
+  ed.value = next;
+  drawCode();
+  putView(view, op);
+  sync();
+}
+
+function drawTabs() {
+  byId('tabs').replaceChildren(...[...clients].map(([path, c]) => {
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (path === curPath ? ' on' : '') + (c.dirty ? ' dirty' : '');
+    const pick = document.createElement('button');
+    pick.className = 'pick'; pick.title = path;
+    pick.append(kindOf(path), nameOf(path));
+    pick.onclick = () => openFile(path);
+    const x = document.createElement('button');
+    x.className = 'x'; x.setAttribute('aria-label', (c.dirty ? 'Close, with unsaved changes: ' : 'Close ') + nameOf(path));
+    x.onclick = () => closeTab(path);
+    tab.append(pick, x);
+    return tab;
+  }));
+}
+/** Scrolls to the tab of the open file, if it is off the screen. */
+function showTab() { const on = byId('tabs').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+let barState = '';
+function updateBar() {
+  // Wait for the shared text before allowing edits; without a live connection, edit and save the old way.
+  // Read-only is not "disabled": that would keep an iPhone from selecting and copying.
+  ed.disabled = !cur;
+  ed.readOnly = readOnly || !cur || (wsOpen() && !cur.attached && !cur.failed);
+  byId('save').disabled = !cur || readOnly || !cur.dirty;
+  byId('save').hidden = readOnly;
+  byId('hello').hidden = !!cur;
+  byId('fname').textContent = cur ? curPath.split('/').join(' › ') : '';
+  byId('goto').textContent = cur && PHONE.matches ? nameOf(curPath) : 'Go to file…';
+  byId('lang').textContent = cur ? (LANGS[extOf(curPath)] || ['Plain text'])[0] : '';
+  const now = curPath + '|' + [...clients].map(([p, c]) => p + (c.dirty ? '*' : '')).join('|');
+  if (now !== barState) { barState = now; drawTabs(); }
+}
+function markRows() { document.querySelectorAll('.row.file').forEach((r) => r.classList.toggle('open', r.dataset.path === curPath)); }
+
+let opening = 0;
+async function openFile(path, force) {
+  const mine = ++opening;
+  let c = clients.get(path);
+  if (!c || force) {
+    let r;
+    try { r = await api('file?path=' + encodeURIComponent(path)); } catch (err) { say(String(err.message || err)); return; }
+    if (mine !== opening) return; // another file was picked meanwhile
+    c = newClient(path, r.content.replace(/\r\n?/g, '\n'));
+    c.diskText = c.text;
+    clients.set(path, c);
+    if (wsOpen()) c.open();
+  }
+  if (cur) { views.set(curPath, takeView()); if (cur !== c) cur.away(); }
+  curPath = path; cur = c;
+  layer.replaceChildren();
+  setPane('code'); // first: what is not on screen cannot be scrolled
+  updateBar();
+  ed.value = c.text;
+  drawCode();
+  const view = views.get(path) || { text: c.text, anchor: 0, top: 0, rest: 0, left: 0, start: 0, end: 0, dir: 'none' };
+  putView(view, LiveOT.diffLines(view.text, c.text)); // back to where they were, even if it changed meanwhile
+  sync();
+  othersSoon();
+  look();
+  showPlace();
+  showTab();
+  markRows();
+  byId('banner').style.display = 'none';
+}
+function closeTab(path) {
+  const c = clients.get(path);
+  if (c.dirty && !confirm(nameOf(path) + ' has unsaved changes. Close it anyway?')) return;
+  if (wsOpen()) ws.send(JSON.stringify({ type: 'close', path }));
+  const order = [...clients.keys()];
+  const next = order[order.indexOf(path) + 1] || order[order.indexOf(path) - 1];
+  clients.delete(path);
+  views.delete(path);
+  if (path !== curPath) { updateBar(); return; }
+  cur = null; curPath = null;
+  layer.replaceChildren();
+  if (next) { openFile(next); return; }
+  ed.value = '';
+  drawCode();
+  updateBar(); showPlace(); markRows();
+}
+
+ed.addEventListener('input', () => { if (cur) { cur.edit(ed.value); drawCode(); sync(); showPlace(); } });
+/** Types text at the cursor. The old command is still the only one that undo knows about. */
+function typeIn(text) {
+  if (ed.readOnly || ed.disabled) return;
+  if (document.execCommand && document.execCommand('insertText', false, text)) return;
+  ed.setRangeText(text, ed.selectionStart, ed.selectionEnd, 'end');
+  ed.dispatchEvent(new Event('input'));
+}
+const indentUnit = () => (/^\t/m.test(ed.value) ? '\t' : (/^( {2,8})\S/m.exec(ed.value) || [, '  '])[1]);
+ed.addEventListener('beforeinput', (e) => { // a new line starts where the last one did
+  if (e.inputType !== 'insertLineBreak' || ed.readOnly) return;
+  const before = ed.value.slice(ed.value.lastIndexOf('\n', ed.selectionStart - 1) + 1, ed.selectionStart);
+  const pad = /^[ \t]*/.exec(before)[0] + (/[{([:]$/.test(before) ? indentUnit() : '');
+  if (!pad) return;
+  e.preventDefault();
+  typeIn('\n' + pad);
+});
+let leaving = false; // after Escape, Tab moves on, so that the keyboard alone can leave the editor
+ed.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !leaving && !ed.readOnly) { e.preventDefault(); typeIn(indentUnit()); }
+  if (e.key !== 'Shift') leaving = e.key === 'Escape';
+});
+// What code needs and a phone's keyboard hides.
+for (const key of ['tab', '←', '→', '{', '}', '(', ')', '[', ']', ';', ':', '=', '"', "'", '`', '<', '>', '/', '_', '|', '&', '!', '$', '#']) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = key;
+  if (key === '←') b.setAttribute('aria-label', 'Move left'); if (key === '→') b.setAttribute('aria-label', 'Move right');
+  b.onmousedown = (e) => e.preventDefault(); // or the keyboard goes away; not pointerdown, which on an iPhone cancels the tap too
+  b.onclick = () => {
+    const step = { '←': -1, '→': 1 }[key];
+    if (step) { const at = Math.max(0, (step < 0 ? ed.selectionStart : ed.selectionEnd) + step); ed.setSelectionRange(at, at); showPlace(); } else typeIn(key === 'tab' ? indentUnit() : key);
+  };
+  byId('keys').append(b);
+}
+async function save() {
+  const c = cur;
+  if (!c || readOnly || !c.dirty) return;
+  try {
+    if (c.attached) {
+      if (!c.online) say('offline: will save after reconnecting');
+      await c.save();
+    } else {
+      const text = c.text, before = c.diskText;
+      c.diskText = text; // our own save is not a change on the host
+      try { await api('file?path=' + encodeURIComponent(c.path), { method: 'POST', body: text }); }
+      catch (err) { c.diskText = before; throw err; }
+      if (c.text === text) c.localDirty = false;
+      updateBar();
+    }
+    say('saved');
+    setTimeout(() => say(''), 1500);
+  } catch (err) { say(String(err.message || err)); }
+}
+byId('save').onclick = save;
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (key === 's') { e.preventDefault(); save(); } else if (key === 'p' && !e.shiftKey) { e.preventDefault(); setPane('find'); } else if (key === 'b') { e.preventDefault(); document.body.dataset.side = document.body.dataset.side ? '' : 'files'; markPanes(); }
+});
+byId('reload').onclick = () => openFile(curPath, true);
+addEventListener('beforeunload', (e) => { if (!readOnly && [...clients.values()].some((c) => c.dirty)) e.preventDefault(); });
+
+/* ---------------- Vix ---------------- */
+// Her answers are only ever put in the page as text, never as HTML.
+let vixAsk = null, vixCount = 0;
+function showVix() {
+  const on = vixOn && !vixHidden;
+  document.querySelector('#panes [data-pane=vix]').hidden = !vixOn;
+  byId('vixOpt').hidden = !vixOn;
+  byId('vixShow').checked = !vixHidden;
+  byId('vixPane').hidden = !on;
+  if (!on && document.body.dataset.pane === 'vix') setPane(cur ? 'code' : 'files');
+  markPanes();
+  sync();
+}
+function hideVix(hide) { vixHidden = hide; keep('codesec-vix', hide ? 'hidden' : 'shown'); showVix(); }
+byId('vixShow').onchange = () => hideVix(!byId('vixShow').checked);
+function vixAdd(cls, text) {
+  const node = document.createElement('div');
+  node.className = cls; node.textContent = text;
+  byId('vixLog').append(node);
+  return node;
+}
+function vixButton(label, run) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label; b.onclick = () => run(b);
+  return b;
+}
+const FENCE = String.fromCharCode(96).repeat(3);
+function drawVix(out, text, finished) {
+  const log = byId('vixLog');
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  out.replaceChildren();
+  text.split(FENCE).forEach((part, i) => {
+    if (i % 2 === 0) {
+      if (!part.trim()) return;
+      const words = document.createElement('div');
+      words.className = 'words'; words.textContent = part.trim();
+      out.append(words);
+      return;
+    }
+    const nl = part.indexOf('\n');
+    const code = nl < 0 ? '' : part.slice(nl + 1).trimEnd();
+    const pre = document.createElement('pre');
+    pre.textContent = code;
+    out.append(pre);
+    if (!finished) return;
+    const bar = document.createElement('div');
+    bar.className = 'codeBar';
+    bar.append(vixButton('copy', (b) => { if (!navigator.clipboard) { say('copying needs an https link'); return; } navigator.clipboard.writeText(code).then(() => { b.textContent = 'copied'; }, () => say('could not copy')); }));
+    bar.append(vixButton('insert at cursor', () => {
+      if (!cur || ed.disabled) { say(readOnly ? 'this share is read-only' : 'open a file first'); return; }
+      setPane('code');
+      ed.focus();
+      typeIn(code);
+    }));
+    out.append(bar);
+  });
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+function vixBusy(on) {
+  byId('vixSend').disabled = byId('vixNew').disabled = on;
+  byId('vixStop').hidden = !on;
+}
+function endVixAsk(note) {
+  if (!vixAsk) return;
+  vixAsk.status.remove();
+  if (note) vixAdd('note', note);
+  vixAsk = null;
+  vixBusy(false);
+}
+const VIX_STATES = { waiting: 'waiting for her turn…', loading: 'waking up, this can take a minute…', thinking: 'thinking…' };
+function vixReply(msg) {
+  if (!vixAsk || msg.id !== vixAsk.id) return;
+  if (msg.state) vixAsk.status.textContent = VIX_STATES[msg.state] || '';
+  if (msg.note) vixAsk.out.before(vixAdd('note', msg.note));
+  if (msg.text) { vixAsk.text = msg.text; vixAsk.status.textContent = ''; }
+  if (msg.text || msg.done) drawVix(vixAsk.out, vixAsk.text, !!msg.done);
+  if (msg.done) endVixAsk(msg.error);
+}
+byId('vixForm').onsubmit = (e) => {
+  e.preventDefault();
+  const text = byId('vixText').value.trim();
+  if (!text || vixAsk) return;
+  if (!wsOpen()) { say('offline: try again after reconnecting'); return; }
+  byId('vixText').value = '';
+  vixAdd('you', text);
+  const out = vixAdd('reply', '');
+  vixAsk = { id: ++vixCount, out, text: '', status: vixAdd('note', 'thinking…') };
+  vixBusy(true);
+  byId('vixLog').scrollTop = byId('vixLog').scrollHeight;
+  const file = cur && byId('vixFile').checked ? { name: curPath, text: cur.text } : undefined;
+  ws.send(JSON.stringify({ type: 'vix-ask', id: vixAsk.id, text, file }));
+};
+byId('vixText').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); byId('vixForm').requestSubmit(); } };
+byId('vixStop').onclick = () => { if (wsOpen()) ws.send(JSON.stringify({ type: 'vix-stop' })); };
+byId('vixNew').onclick = () => { if (wsOpen()) ws.send(JSON.stringify({ type: 'vix-reset' })); byId('vixLog').replaceChildren(); };
+
+/* ---------------- the connection ---------------- */
+function setLive(text) { byId('live').textContent = text; byId('live').classList.toggle('off', text !== 'live'); if (PHONE.matches && text !== 'live') say('Connection lost. Reconnecting…'); else if (byId('msg').textContent.startsWith('Connection lost')) say(''); }
+let lastRev = 0;
+function applyChange(c) {
+  lastRev = Math.max(lastRev, c.rev);
+  if (c.path === '*') loadTree().catch(() => {}); // the next change or poll tries again
+  if (c.path === '*' || c.path === curPath) refreshOpenFile();
+}
+
+// Shows what the host saved, for a file that is not being edited live (a live one is already up to date).
+async function refreshOpenFile() {
+  const c = cur;
+  if (!c || c.attached) return;
+  let text;
+  try { text = (await api('file?path=' + encodeURIComponent(c.path))).content.replace(/\r\n?/g, '\n'); } catch { return; } // deleted, or unreachable right now
+  if (c !== cur || c.attached || text === c.diskText) return;
+  if (c.dirty) { document.getElementById('banner').style.display = 'block'; return; }
+  c.diskText = text;
+  const op = LiveOT.diffLines(c.text, text);
+  c.text = text;
+  if (op) showRemote(op, text);
+}
+
+// Live updates over WebSocket (instant), with occasional polling underneath
+// as a safety net in case a proxy somewhere between here and the host drops
+// the socket silently — catches up via /api/changes either way.
+let ws = null;
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(proto + '//' + location.host + '/ws?token=' + encodeURIComponent(token) + '&guest=' + encodeURIComponent(guest));
+  ws.onopen = () => {
+    setLive('live');
+    for (const c of clients.values()) c.open(); // go live, or catch up after a drop
+    updateBar();
+  };
+  ws.onmessage = (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; } // ignore a malformed frame
+    if (msg.type === 'change') applyChange(msg);
+    else if (msg.type === 'people') { people = msg.people; drawPeople(); }
+    else if (msg.type === 'hello' || msg.type === 'mode') { if (msg.readOnly !== readOnly) say(msg.readOnly ? 'The host made this read-only for you.' : 'The host lets you edit now.'); setMode(msg.readOnly); if (msg.type === 'hello') { vixOn = !!msg.vix; showVix(); } }
+    else if (msg.type === 'vix-on') { vixOn = msg.on; if (!vixOn) endVixAsk('The host turned Vix off.'); showVix(); }
+    else if (msg.type === 'vix') vixReply(msg);
+    else if (msg.type === 'removed') turnedAway();
+    else if (clients.has(msg.path)) clients.get(msg.path).receive(msg);
+  };
+  ws.onclose = () => { if (removed) return; endVixAsk('The connection was lost, so Vix starts a new conversation.'); setLive('reconnecting…'); for (const c of clients.values()) c.offline(); people = []; drawPeople(); updateBar(); setTimeout(connectWS, 1500); };
+  ws.onerror = () => { try { ws.close(); } catch { /* already closing */ } };
+}
+async function poll() {
+  if (removed) return;
+  try {
+    const r = await api('changes?since=' + lastRev);
+    for (const c of r.changes) applyChange(c);
+    lastRev = Math.max(lastRev, r.rev);
+  } catch { /* transient; try again next tick */ }
+  setTimeout(poll, 15000); // just a safety net now that WS carries live updates
+}
+
+function setMode(ro) {
+  readOnly = ro;
+  byId('mode').textContent = byId('footMode').textContent = readOnly ? 'Read-only' : 'Can edit';
+  byId('mode').hidden = !PHONE.matches;
+  byId('newFile').disabled = byId('newFolder').disabled = readOnly;
+  if (readOnly) endNew();
+  updateBar();
+}
+
+document.getElementById('gate-form').onsubmit = (e) => {
+  e.preventDefault();
+  const typed = document.getElementById('gate-token').value.trim();
+  if (typed === token) location.reload(); else if (typed) location.search = '?token=' + encodeURIComponent(typed);
+};
+const gateSay = (text) => { document.getElementById('gate-msg').textContent = text; };
+function turnedAway() {
+  removed = true;
+  for (const id of ['app-header', 'app-main', 'foot']) byId(id).hidden = true;
+  byId('gate').hidden = false;
+  byId('gate-form').hidden = byId('name-form').hidden = true;
+  gateSay('The host did not let you in, or ended your visit.');
+}
+/** The name to ask with: from a Discord invite, or typed. */
+function askName() {
+  const given = (params.get('name') || '').trim();
+  if (given) return Promise.resolve(given);
+  gateSay('The host decides who can join. What should they call you?');
+  const form = document.getElementById('name-form');
+  form.hidden = false;
+  document.getElementById('gate-name').focus();
+  return new Promise((resolve) => {
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const typed = document.getElementById('gate-name').value.trim();
+      if (typed) { form.hidden = true; resolve(typed); }
+    };
+  });
+}
+/** Resolves true once this person may come in, false if they were turned away. */
+async function comeIn() {
+  let name = '';
+  let failed = 0;
+  for (;;) {
+    let r;
+    try { r = await api('join' + (name ? '?name=' + encodeURIComponent(name) : ''), { method: 'POST' }); failed = 0; }
+    catch (err) { if (!name || ++failed > 5) throw err; r = {}; } // a hiccup while waiting
+    if (r.guest) { guest = r.guest; try { sessionStorage.setItem(GUEST_KEY, guest); } catch { /* asks again after a reload */ } }
+    if (r.state === 'in') return true;
+    if (r.state === 'out') return false;
+    if (r.state === 'name') { name = await askName(); continue; }
+    if (r.state === 'full') gateSay('Several people are waiting to join. Trying again…');
+    if (r.state === 'waiting') { name = name || 'Guest'; gateSay('Waiting for the host to let you in…'); }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
+(async () => {
+  try {
+    if (!await comeIn()) { turnedAway(); return; }
+    const r = await api('auth');
+    setMode(r.readOnly); lastRev = r.rev;
+    byId('gate').hidden = true;
+    for (const id of ['app-header', 'app-main', 'foot']) byId(id).hidden = false;
+    setPane('files');
+    applyCodeView();
+    PHONE.addEventListener('change', () => { applyCodeView(); if (window.visualViewport) fitKeyboard(); setMode(readOnly); markPanes(); });
+    await loadTree();
+    connectWS();
+    poll();
+  } catch (err) {
+    byId('gate-msg').textContent = token ? 'Could not connect: ' + (err.message || err) + '. Check the token and try again.' : 'Enter the token you were given.';
+    byId('gate-form').hidden = false;
+    byId('gate-token').focus();
+  }
+})();
+</script>
+</body></html>

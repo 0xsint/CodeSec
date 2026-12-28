@@ -1,0 +1,292 @@
+CodeSec 0.3.0 - Installation
+============================
+
+CodeSec finds vulnerable code in a project, explains the risk and offers
+fixes. Scanning runs on your computer.
+
+  Windows (64-bit)              CodeSec-Setup-0.3.0.exe
+  Linux (64-bit Intel/AMD)      CodeSec-0.3.0-x86_64.AppImage
+
+
+WINDOWS
+-------
+1. If CodeSec is already open, close it.
+2. Run CodeSec-Setup-0.3.0.exe.
+3. Windows may show "Windows protected your PC", because the installer is
+   not code-signed. If you got the file from a source you trust, click
+   "More info", then "Run anyway".
+4. Choose who to install it for, the folder, and the optional parts (SSH,
+   Windows shares, containers, ...). To change the parts later, run the
+   installer again.
+5. Start CodeSec from the Start menu, or right-click a file or folder and
+   choose "Open with CodeSec". On Windows 11 it is in the first menu once
+   CodeSec has been started one time, if you left that option checked. For
+   this the installer makes the computer trust a certificate that only covers
+   the menu entry. Without it, look under "Show more options".
+
+Update:     run the newer installer. Your settings are kept.
+Uninstall:  Windows Settings > Apps > Installed apps > CodeSec.
+            Your settings stay in %APPDATA%\CodeSec. Delete that folder to
+            remove them too.
+
+
+LINUX
+-----
+There is nothing to install. In a terminal, in the folder with the file:
+
+  chmod +x CodeSec-0.3.0-x86_64.AppImage
+  ./CodeSec-0.3.0-x86_64.AppImage
+
+To open a project directly:
+
+  ./CodeSec-0.3.0-x86_64.AppImage /path/to/project
+
+If it does not start:
+
+- "sandbox" error (likely on Ubuntu 24.04): add --no-sandbox at the end.
+  This turns off a protection of the built-in browser, so only use it if
+  you need it.
+- "fuse" or "fusermount" error: install the fuse3 package, or add
+  --appimage-extract-and-run at the end.
+
+Update:     replace the file with the newer one.
+Uninstall:  delete the file. Your settings are in ~/.config/CodeSec.
+
+Windows shares and Remote Desktop are not available on Linux.
+
+
+OPTIONAL PROGRAMS
+-----------------
+Scanning works without any of these. Install only what you want to use.
+
+  Ollama        On-device AI chat and code generation   https://ollama.com
+  Git           The git tab                             https://git-scm.com
+  GitHub CLI    Publishing a project to GitHub          https://cli.github.com
+  ngrok         A public link for sharing               https://ngrok.com
+  cloudflared   Sharing on your own domain              https://developers.cloudflare.com/tunnel/
+
+Running files also needs their language, such as Node.js or Python.
+
+
+THE EDITOR AND EXTENSIONS
+-------------------------
+The editor is the one of VS Code, and VS Code extensions work in it as they
+do there. Click the squares icon on the left to find and install them; they
+come from Open VSX. The first time you open a folder, CodeSec asks if you
+trust it: extensions and the terminal can run code from it. Files are saved
+about a second after you type.
+
+CodeSec's own screens are the icons below the extensions. The earlier editor
+is still there: press F1 and choose "View: Classic Editor".
+
+When you open a folder on a server, CodeSec asks before it copies the
+editor's server there (about 80 MB, once, in ~/.codesec). Extensions, terminal
+and Git then run on that server. If you say no, the classic editor opens.
+
+
+COMPLETION WHILE TYPING
+-----------------------
+The editor completes code, adds missing imports, explains what the mouse is
+on, and goes to a definition with F12. This works right away for JavaScript,
+TypeScript, Python, HTML, CSS and JSON. Point at a name to see its docstring;
+this also works for names that a docstring or comment mentions. Any other text file completes words
+that are in your open files.
+
+For these languages, install their language server and restart CodeSec:
+
+  C and C++     clangd               https://clangd.llvm.org/installation
+  Go            gopls                go install golang.org/x/tools/gopls@latest
+  PHP           Intelephense         npm install -g intelephense
+  Bash          bash-language-server npm install -g bash-language-server
+  Lua           lua-language-server  https://luals.github.io
+  Rust          rust-analyzer        rustup component add rust-analyzer
+
+Next to "save" you see which one is in use. rust-analyzer waits until you
+click "start rust-analyzer", because it runs build tools that the project can
+choose. Only start it for projects you trust.
+
+For a project opened over SSH, only the files you have open are known, not
+the rest of the project. To turn all this off, uncheck Editor > "language
+servers" in the "settings" tab and restart CodeSec.
+
+
+ON-DEVICE AI (OPTIONAL)
+-----------------------
+All AI is off when CodeSec is first installed. To use it:
+
+1. In CodeSec, open the "settings" tab, uncheck AI > "turn off all AI" and
+   click save. This also shows the Claude, generate and integrations tabs
+   and the MCP server.
+2. Install and start Ollama.
+3. Open the "chat" tab.
+4. Click "download the CodeSec model (about 3.4 GB)" and wait until it says
+   the model is ready.
+
+The button is hidden if you already have the model. If yours is from an older
+CodeSec, it is based on Qwen2.5. For the newer one (Qwen3.5), run
+    ollama rm codeprotection
+and download it again.
+
+With AI on, the model also suggests in grey how to go on while you type in the
+editor. It uses Vix or another model made to fill in code if Ollama has one, or
+else the chat model; Ghost text > "model for it" chooses another. Tab takes the suggestion, Ctrl+Right takes one word, Esc hides it. To
+turn off only this, uncheck Ghost text > "suggest while typing" in the
+settings.
+
+To give the model your own data, click "training data" in the chat tab and
+put .jsonl, .json, .csv, .txt or .md files in the folder that opens. The
+README there shows the formats. CodeSec adds the entries that fit to each
+question; the model itself is not changed.
+
+OpenMythos (optional, experimental): two small models that run in Python
+instead of Ollama. They are much weaker than the CodeSec model. Install
+Python 3.10 or newer, then run
+    pip install open-mythos safetensors huggingface_hub
+and restart CodeSec. Choose "mythos:smollm2-360m" (0.7 GB) or
+"mythos:smollm2-1.7b" (3.4 GB) under "model" in the chat or generate tab. The
+first use downloads it. If Python is not on PATH, set OPENMYTHOS_PYTHON to it.
+
+Vix (optional): an assistant on the right side of the window. She is
+Qwen2.5-Coder 7B, runs in Ollama and needs no Python. Click "get Vix" there
+(4.7 GB). The Vix button at the top right hides her and shows her again; Vix >
+"show Vix on the right side" in the settings does the same.
+
+In a folder of this computer she can list, find, search and read files, write,
+edit, move and delete them, run files and commands, start servers and read what
+they print, ask you something, and keep notes about the project. She asks each
+time before she changes or runs anything. Deleted files go to the recycle bin.
+Files that look like they hold secrets (.env, keys) are not shown to her, but a
+command that you allow can read anything. With "web" checked below the chat she
+can also search the web and read public pages, through Exa (mcp.exa.ai), which
+then receives her search queries. It is off until you agree. To see or delete
+her notes, ask her, or say "forget the note about ...".
+
+What she needs: about 6 GB of free memory, on the graphics card or else in the
+computer. Without a graphics card she works, but slowly: expect a minute or
+more for an answer about a file. With less than 12 GB of memory CodeSec takes a
+light version of her (3.8 GB); Vix > "size" in the settings chooses one
+yourself. If Ollama has another model called "vix", such as the Vix of an older
+CodeSec, "get Vix" keeps it under the name "vix-old".
+
+Files up to 2 MB can be opened, and Vix can work with them. Of a long file she
+does not read every line: CodeSec searches all of it and gives her the parts
+that fit your question, and tells you which lines those were. Naming a
+function, or writing "line 1200", helps her find the right part.
+
+You can also choose "vix" under "model" in the chat or generate tab. There she
+only answers; she does not open or run files. Qwen2.5-Coder 7B is under the
+Apache 2.0 licence.
+
+VixCode (optional, online): the VixCode screen connects CodeSec to your account
+on vixcode.demoness.site. Click "sign in with VixCode", allow CodeSec in your
+browser, and paste the code that the page shows into CodeSec. CodeSec keeps no
+password, only the permission, encrypted. "sign out" ends it.
+
+Under "Projects", "upload this project" puts the open project there, after
+showing you which files. To exclude files or folders, click "choose files" and
+untick them, or write patterns such as *.log; CodeSec remembers that for each
+project. It is not private storage: whoever has a link can read
+it. Links last 7 days. Left out are files that look like secrets, files that
+are not text, very long files, and folders such as node_modules, vendor, dist,
+build and bin; the question before the upload names them. One link holds 50
+files, so a bigger project gets several. "download" saves an upload in a new
+folder, also on another computer. This works with AI turned off too.
+
+You can also check a file with CodeProtection there. Code is only sent when you
+click.
+
+Tasks, on the same screen, need no account and no internet: turn AI on, choose a
+model of Ollama and say what to make. The model writes the files on your
+computer, CodeSec scans them, and you can ask for changes, have what was found
+fixed, and put the files in your project. Tasks are kept on this computer until
+you delete them. Only "share by link" uploads the files, after asking.
+
+Other models: the lists under "model" also offer what you can download, below
+"download". Qwythos 9B (6.8 GB) was made by an Ollama user, pdurlej, and is not
+from CodeSec, Anthropic or Ollama. It needs about 16 GB of memory. Any other
+model that you pull with Ollama appears in the lists as well.
+
+To turn all AI off again, check "turn off all AI" and save.
+
+
+SEVERAL WINDOWS
+---------------
+Start CodeSec again, or click "new-window" (Ctrl+Shift+N), to work on another
+project beside the first. Opening a single file still uses the window that is
+open. All windows share the settings, also those of the editor and of its
+extensions. Only one at a time can share on your own domain.
+
+
+SETTINGS OF AN EXTENSION
+------------------------
+In the list of extensions, click the gear beside it and choose Settings. Or
+press Ctrl+, and search for its name.
+
+
+LIGHT MODE AND THEMES (OPTIONAL)
+--------------------------------
+CodeSec is dark when first installed. In the "settings" tab, set
+Appearance > "colours" to light, dark or system and click save.
+
+To use a VS Code theme, open the "extensions" tab, import the extension it is
+in, and choose it under "theme". It colours the whole app. Choosing light or
+dark in the settings goes back to CodeSec's own colours.
+
+
+SHARING A PROJECT (OPTIONAL)
+----------------------------
+1. Open a folder, then open the "cloud" tab.
+2. Leave "read-only" checked unless people should be able to edit files. While
+   sharing you can choose this for each person, with "can edit" next to their name.
+3. Click "start sharing". The first link works for people on your network.
+4. For people elsewhere, click one of these:
+   - "get public link (ngrok)". ngrok has to be signed in first:
+       ngrok config add-authtoken YOUR_TOKEN
+   - "use my domain (cloudflared)", after typing your domain. The domain has
+     to be on your Cloudflare account. Your browser opens the first time so
+     you can sign in.
+5. Send the link. It also works on a phone. You can also use "copy link without token" and
+   "copy token" to send the two separately.
+
+Everyone sees where the others' cursors are, with their names. The list of who
+is here also says which file and line each person is at; click it to go there.
+
+What is in secret files, such as .env, private keys and saved logins, is never
+sent to guests; they only see the names. The "cloud" tab lists them. Add more
+under Settings > Cloud / collaborate > "also keep secret". CodeSec goes by the
+file's name, so a password inside ordinary code is not hidden.
+
+If AI is on and Vix is found, guests can chat with her in their browser. She
+answers on your computer, and for them she cannot open, change or run files.
+Uncheck "let guests chat with Vix" to turn that off. Each guest can also hide
+her for themselves.
+
+To let people join from Discord, check "let people join from Discord". While you
+share, there are two ways, and both open the newest link in the browser:
+- A "Join in browser" button on your profile. It needs nothing installed.
+- A game invite: click + in a Discord chat. On a computer, Discord only passes it
+  on to a program, so whoever accepts needs CodeSec with Settings > Discord >
+  "show CodeSec on my profile" checked. No CodeSec window opens for it.
+Everyone who can see your activity can use these, so they always wait until you
+let them in. For anyone without CodeSec, copy "invite for Discord" in the "cloud"
+tab and paste it into the chat: it opens in the browser for everyone, and you are
+always asked as well. If Discord does not take both at once, only the button is there; Settings > Discord can switch.
+
+Game invites on a phone need an application of your own at
+discord.com/developers/applications, and your own domain in the "cloud" tab. Put
+the application's ID in Settings > Discord, and https://YOUR-DOMAIN as its URL on
+the application's General page. Discord then opens your share for the invite.
+
+Settings > Discord decides whether your profile shows the names of your files and
+project; by default it does not. You can also change every text there, and the
+application ID. Discord takes the name and picture from that application.
+
+While "ask me before anyone joins" is checked, CodeSec asks you about everyone
+who opens the link, and they see no files until you let them in. The "cloud"
+tab lists who is there and can remove them. The name is only what they call
+themselves, so check with them if you are unsure.
+
+If you uncheck that, anyone with the link and the token can open the project.
+Either way, only share them with people you trust. Click "stop sharing" when
+you are finished. This also clears the route to your domain; the DNS record is
+kept, so you can use the same domain again.
