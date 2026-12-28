@@ -12,3 +12,12 @@ explorer-dist/
 !/vscode-server/
 !/build/icon.png
 server/vix
+
+# Large files
+*.gguf
+*.safetensors
+# Downloaded again by "npm start"
+/vscode-server/node.exe
+/vscode-server/node
+/vscode-server/extensions/mermaid-markdown-features/notebook-out/index.js
+/vscode-server/extensions/mermaid-markdown-features/markdown-preview-out/index.js
