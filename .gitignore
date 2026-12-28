@@ -1,0 +1,14 @@
+node_modules/
+engine/
+dist/
+build/icon.png
+vix-model/*.gguf
+vscode-server/
+vscode-ui-dist/
+explorer-dist/
+/VSCODE.md
+!/engine/
+!/explorer-dist/
+!/vscode-server/
+!/build/icon.png
+server/vix
