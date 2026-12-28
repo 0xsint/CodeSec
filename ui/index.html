@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data:; frame-src http://localhost:*; font-src 'self' data:">
+  <title>CodeSec</title>
+  <link rel="icon" href="../build/icon.png">
+  <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="titlebar">
+    <div class="bar">
+      <img src="../build/icon.png" alt="" width="18" height="18">
+      <button id="menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">Project</button>
+      <div id="menu" role="menu" hidden>
+        <button role="menuitem" id="folder">Open folder…</button>
+        <button role="menuitem" id="file">Open file…</button>
+        <button role="menuitem" id="ssh-folder" title="A folder on an SSH server, in a container or WSL, in Google Drive or on a Windows share">Open remote folder…</button>
+        <button role="menuitem" id="new-window">New window</button>
+        <hr>
+        <button role="menuitem" id="export" disabled>Export security report…</button>
+      </div>
+      <button id="commands" title="Search every command (Ctrl+Shift+P or F1)"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm3.3 7.8 3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span id="cwd">No project open</span></button>
+      <span id="status">Open a project, or drop a folder here.</span>
+      <button id="back" hidden>back to the new editor</button>
+      <button id="rescan" disabled>rescan</button>
+      <button id="vix-btn" class="ai-part" aria-pressed="false" title="Show or hide Vix, the assistant on the right">Vix</button>
+    </div>
+    <div id="ssh-bar" hidden>
+      <span id="ssh-kind">ssh</span><span id="ssh-label"></span>
+      <label id="ssh-auto-label" title="Upload a file each time you save it"><input type="checkbox" id="ssh-auto"> upload on save</label>
+      <button id="ssh-push">upload changes</button>
+      <button id="ssh-connect" hidden>connect</button>
+      <span id="ssh-status"></span>
+    </div>
+    <nav id="windows" aria-label="screens">
+      <button data-win="findings" class="on">0:code*</button>
+      <button data-win="map">1:map</button>
+      <button data-win="deps">2:deps</button>
+      <button data-win="integrations" class="ai-part">3:integrations</button>
+      <button data-win="git">4:git</button>
+      <button data-win="cloud">5:cloud</button>
+      <button data-win="chat" class="ai-part">6:chat</button>
+      <button data-win="claude" class="ai-part">7:claude</button>
+      <button data-win="generate" class="ai-part">8:generate</button>
+      <button data-win="vixcode">9:vixcode</button>
+      <button data-win="settings">10:settings</button>
+      <button data-win="extensions">11:extensions</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- VS Code's workbench; the sections below are laid over its views (workbench.js) -->
+    <div id="vs-body"><p class="empty">Starting the editor…</p></div>
+
+    <!-- Window: code (explorer + multi-file editor + run/debug + bottom panel) -->
+    <section class="win" id="win-findings" hidden>
+      <div class="ide-top">
+        <div id="explorer-pane">
+          <div id="explorer-bar">
+            <button id="new-file-btn" title="New file">+ file</button>
+            <button id="new-folder-btn" title="New folder">+ folder</button>
+          </div>
+          <form id="new-entry-form" hidden>
+            <input id="new-entry-input" type="text" spellcheck="false" placeholder="path, e.g. src/util.js">
+          </form>
+          <nav id="explorer"><p class="empty">Open a project to browse its files.</p></nav>
+        </div>
+        <section id="editor-area">
+          <div id="tabs"></div>
+          <div class="toolbar">
+            <button id="run-btn" disabled title="Run this file">▶ run</button>
+            <button id="debug-btn" disabled title="Debug this file (Node/JavaScript only)">🐞 debug</button>
+            <button id="stop-btn" hidden>■ stop</button>
+            <button id="continue-btn" hidden>▶▶ continue</button>
+            <button id="step-over-btn" hidden>step over</button>
+            <button id="step-into-btn" hidden>step into</button>
+            <button id="step-out-btn" hidden>step out</button>
+            <span class="spacer"></span>
+            <button id="save-btn" disabled>save</button>
+            <span id="editor-status"></span>
+            <button id="lsp-status" hidden></button>
+          </div>
+          <div id="file-path" hidden></div>
+          <div id="editor-wrap">
+            <div id="monaco-editor"></div>
+            <p id="editor-empty" class="empty">Open a file from the explorer, or click a problem below.</p>
+          </div>
+        </section>
+        <div id="side">
+          <div class="bottom-tabs vix-part ai-part" id="side-tabs">
+            <button data-side="explain" class="on">Explanation</button>
+            <button data-side="vix">Vix</button>
+          </div>
+          <aside id="explain" class="md"><p class="empty">The explanation of the selected problem appears here.</p></aside>
+        </div>
+      </div>
+      <div class="bottom-panel">
+        <div class="bottom-tabs" id="bottom-tabs">
+          <button data-panel="problems" class="on" id="problems-tab">Problems</button>
+          <button data-panel="output">Output</button>
+          <button data-panel="terminal" id="terminal-tab">Terminal</button>
+          <button data-panel="debugconsole">Debug Console</button>
+        </div>
+        <div class="bottom-body">
+          <div id="panel-problems" class="bottom-view">
+            <div id="problems-bar">
+              <span id="problems-filter"></span>
+              <span class="spacer"></span>
+              <span id="compile-status"></span>
+              <button id="compile-btn" title="Build the project and list the compiler's errors here">compile project</button>
+              <button id="compile-stop" hidden>stop</button>
+            </div>
+            <div id="problems-list"><p class="empty">Open a project to see its problems.</p></div>
+          </div>
+          <div id="panel-output" class="bottom-view" hidden><pre id="output-log"></pre></div>
+          <div id="panel-terminal" class="bottom-view" hidden>
+            <div id="term-bar">
+              <div id="term-tabs"></div>
+              <button id="term-new" title="Open another terminal (Ctrl+Shift+`)">+ new terminal</button>
+              <button id="term-tasks-btn" title="Run a task in a terminal of its own">tasks ▾</button>
+            </div>
+            <div id="term-tasks" hidden>
+              <div id="task-list"></div>
+              <form id="task-form"><input id="task-name" autocomplete="off" spellcheck="false" placeholder="name (optional)"><input id="task-command" autocomplete="off" spellcheck="false" placeholder="command, e.g. php -S localhost:8000"><button>add task</button></form>
+            </div>
+            <div id="terminal-logs"></div>
+            <form id="terminal-form"><span class="ps1">$</span><input id="terminal-input" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="terminal-suggest" placeholder="Tab completes, ↑ recalls earlier commands, Ctrl+C stops"><div id="terminal-suggest" role="listbox" hidden></div></form>
+          </div>
+          <div id="panel-debugconsole" class="bottom-view" hidden>
+            <pre id="debug-log"></pre>
+            <form id="debug-form"><span class="ps1">»</span><input id="debug-input" autocomplete="off" placeholder="evaluate an expression"></form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Vix, on the right side. In the classic editor her pane is in #side (vix.js) -->
+    <section class="win" id="win-vix" hidden>
+      <aside id="vix-pane" aria-label="Vix">
+        <div class="win-bar">
+          <button id="vix-new">new chat</button>
+          <span id="vix-status"></span>
+          <span class="spacer"></span>
+          <button id="vix-hide" title="Hide Vix. Show her again in Settings or with the command palette">hide Vix</button>
+        </div>
+        <div class="win-bar" id="vix-get-bar" hidden>
+          <button id="vix-get">get Vix</button>
+          <button id="vix-get-stop" hidden>cancel</button>
+          <span id="vix-get-status"></span>
+        </div>
+        <div id="vix-log" class="md"></div>
+        <form id="vix-ask">
+          <textarea id="vix-text" rows="3" placeholder="ask Vix, or tell her what to change"></textarea>
+          <div class="vix-row">
+            <label title="Sends the file you have open along with the question"><input type="checkbox" id="vix-file" checked> this file</label>
+            <label title="Also shows her the list of files and the parts that match the question"><input type="checkbox" id="vix-project"> project</label>
+            <label title="Lets her search the web and read public pages"><input type="checkbox" id="vix-web"> web</label>
+            <span class="spacer"></span>
+            <button type="button" id="vix-stop" hidden>stop</button><button id="vix-send">send</button>
+          </div>
+        </form>
+      </aside>
+    </section>
+
+    <!-- Window: project map -->
+    <section class="win" id="win-map" hidden>
+      <div class="win-bar"><button id="map-run">run project map</button><span id="map-status"></span></div>
+      <div class="md scroll" id="map-body"><p class="empty">Scan a project, then run the map.</p></div>
+    </section>
+
+    <!-- Window: dependencies -->
+    <section class="win" id="win-deps" hidden>
+      <div class="win-bar"><button id="deps-run">check dependencies (online)</button><span id="deps-status"></span></div>
+      <div id="deps-confirm" class="confirm" hidden>
+        <p>This check uses the network. It sends dependency <strong>names and versions only</strong> (never your source) to api.osv.dev.</p>
+        <button id="deps-confirm-yes">enable and check</button><button id="deps-confirm-no">cancel</button>
+      </div>
+      <div class="md scroll" id="deps-body"><p class="empty">Scan a project, then check its dependencies for known CVEs.</p></div>
+    </section>
+
+    <!-- Window: integrations -->
+    <section class="win" id="win-integrations" hidden>
+      <div class="win-bar">
+        <button id="targets-run">export targets</button>
+        <button id="pentagi-run">launch pentagi</button>
+        <button id="hexstrike-run">launch hexstrike</button>
+        <span id="int-status"></span>
+      </div>
+      <p class="note">Authorized testing only — point these only at systems you own or are explicitly permitted to test. Configure paths/commands in Settings.</p>
+      <div class="md scroll" id="int-body"><p class="empty">Scan a project, then export a handoff for PentAGI / HexStrike AI.</p></div>
+    </section>
+
+    <!-- Window: git / source control -->
+    <section class="win" id="win-git" hidden>
+      <div class="win-bar">
+        <span id="git-branch">—</span>
+        <button id="git-fetch">fetch</button>
+        <button id="git-pull">pull</button>
+        <button id="git-push">push</button>
+        <button id="git-sync">sync</button>
+        <button id="git-cancel" hidden>cancel</button>
+        <span id="git-status"></span>
+      </div>
+      <div class="scroll" id="git-body">
+        <p class="empty">Scan or open a project to see its Git status.</p>
+      </div>
+    </section>
+
+    <!-- Window: cloud / collaborate -->
+    <section class="win" id="win-cloud" hidden>
+      <div class="win-bar">
+        <button id="cloud-share">start sharing</button>
+        <button id="cloud-ngrok" hidden>get public link (ngrok)</button>
+        <button id="cloud-domain" hidden>use my domain (cloudflared)</button>
+        <span id="cloud-status"></span>
+      </div>
+      <p class="note">Shares the open project over HTTP so others can view and, unless read-only, edit files through a browser. You are asked before anyone joins, unless you turn that off below; then anyone with the link and code can use it. Share it only with people you trust, over a channel you trust.</p>
+      <div class="scroll" id="cloud-body">
+        <p class="empty">Scan or open a project, then start sharing to get a link.</p>
+      </div>
+
+      <div class="win-bar ai-part">
+        <button id="mcp-share">start MCP server</button>
+        <span id="mcp-status"></span>
+      </div>
+      <p class="note ai-part">Lets an MCP client you configure (Claude Desktop, Claude Code, etc.) list, read, write, move, copy and delete files here, run shell commands, and run CodeSec's own scanner — against whichever project is open. Listens on this computer only (127.0.0.1); never exposed to your network or the internet.</p>
+      <div class="scroll ai-part" id="mcp-body">
+        <p class="empty">Off. Start it to get a URL and token to put in your MCP client's config.</p>
+      </div>
+    </section>
+
+    <!-- Window: chat -->
+    <section class="win" id="win-chat" hidden>
+      <div class="win-bar">
+        <label>file <select id="chat-file"><option value="">(whole project)</option></select></label>
+        <label>model <select id="model"></select></label>
+        <label title="Let the model search the web and read public pages"><input type="checkbox" id="chat-web"> web access</label>
+      </div>
+      <div class="win-bar">
+        <button id="training-open">training data</button>
+        <span class="note" id="training-info"></span>
+      </div>
+      <div class="win-bar" id="training-text-bar">
+        <label>training <textarea id="training-text" rows="3" placeholder="Type training examples here — blank line between entries. Given to the on-device model with matching questions."></textarea></label>
+        <button id="training-save">save</button><span id="training-save-status"></span>
+      </div>
+      <div class="win-bar" id="model-bar" hidden>
+        <button id="model-get">download the CodeSec model (about 3.4 GB)</button>
+        <button id="model-cancel" hidden>cancel</button>
+        <span id="model-status">Runs on this computer, in Ollama.</span>
+      </div>
+      <div id="log" class="md scroll"></div>
+      <form id="ask">
+        <textarea id="text" rows="2" placeholder="ask about this project — the model runs on your machine"></textarea>
+        <button id="send">send</button><button type="button" id="stop" hidden>stop</button>
+      </form>
+    </section>
+
+    <!-- Window: Claude (Claude Code in a terminal, or the Agent SDK panel) -->
+    <section class="win" id="win-claude" hidden>
+      <div class="bottom-tabs" id="claude-views">
+        <button data-view="terminal" class="on">Terminal running Claude Code (Claude account or API key)</button>
+        <button data-view="panel">Panel (API key)</button>
+      </div>
+      <div class="claude-view" id="claude-view-terminal">
+        <div class="win-bar"><button id="claude-term-start">start</button><button id="claude-term-stop" hidden>stop</button><span id="claude-term-status">Sign in on first start. Sends your messages and the files Claude reads to Anthropic. Each project's conversation continues next time; type /forget to delete it.</span></div>
+        <div id="claude-term"></div>
+      </div>
+      <div class="claude-view" id="claude-view-panel" hidden>
+      <div class="win-bar">
+        <label>mode <select id="claude-mode">
+          <option value="ask">ask before changes</option>
+          <option value="readonly">read only</option>
+        </select></label>
+        <button id="claude-new">new conversation</button>
+        <button id="claude-key">API key</button>
+        <span id="claude-status"></span>
+      </div>
+      <form id="claude-key-form" class="win-bar" hidden>
+        <input id="claude-key-input" type="password" autocomplete="off" placeholder="Anthropic API key (sk-ant-…)">
+        <button>save key</button><button type="button" id="claude-key-clear">remove key</button>
+      </form>
+      <p class="note">Sends your messages and the files Claude reads to Anthropic. For work that must stay on this machine, use the chat tab.</p>
+      <div id="claude-log" class="md scroll"></div>
+      <form id="claude-ask">
+        <textarea id="claude-text" rows="2" placeholder="e.g. scan this project and fix the worst finding (/forget deletes this conversation)"></textarea>
+        <button id="claude-send">send</button><button type="button" id="claude-stop" hidden>stop</button>
+      </form>
+      </div>
+    </section>
+
+    <!-- Window: generate -->
+    <section class="win" id="win-generate" hidden>
+      <div class="win-bar">
+        <label>language <select id="gen-lang">
+          <option value="">(let the model pick)</option>
+          <option>javascript</option><option>typescript</option><option>python</option><option>java</option>
+          <option>c</option><option>cpp</option><option>c#</option><option>go</option><option>rust</option>
+          <option>php</option><option>ruby</option><option>swift</option><option>kotlin</option><option>sql</option>
+          <option>bash</option><option>html</option>
+        </select></label>
+        <label>model <select id="gen-model"></select></label>
+        <label><input type="checkbox" id="gen-scaffold"> scaffold multiple files</label>
+      </div>
+      <p class="note">Describe what to build. Generated code is grounded in real examples mined from a code dataset, and the model is instructed to default to secure patterns (no hardcoded secrets, parameterized queries, safe randomness, etc). Check "scaffold multiple files" for a whole small feature or project at once (e.g. "a small Express API with a /health route").</p>
+      <div id="gen-log" class="md scroll"><p class="empty">Describe what you want below, then generate.</p></div>
+      <form id="gen-ask">
+        <textarea id="gen-text" rows="2" placeholder="e.g. a function that validates and parses a JWT, rejecting expired or unsigned tokens"></textarea>
+        <button id="gen-send">generate</button><button type="button" id="gen-stop" hidden>stop</button>
+      </form>
+      <div class="win-bar" id="gen-insert-bar" hidden>
+        <label>save to <input id="gen-path" placeholder="e.g. src/jwt.js"></label>
+        <button id="gen-insert">insert into file</button>
+        <button type="button" id="gen-copy">copy code</button>
+        <span id="gen-insert-status"></span>
+      </div>
+      <div id="gen-files-bar" hidden>
+        <div id="gen-files-list"></div>
+        <div class="win-bar">
+          <button id="gen-create-all">create checked files</button>
+          <span id="gen-files-status"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Window: VixCode, the account on vixcode.demoness.site -->
+    <section class="win" id="win-vixcode" hidden>
+      <div class="win-bar">
+        <strong>VixCode</strong><span id="vc-who"></span>
+        <button id="vc-sign-out" hidden>sign out</button>
+      </div>
+      <p id="vc-status" role="status"></p>
+      <div id="vc-in">
+        <div class="bottom-tabs" id="vc-tabs">
+          <button data-vc="share" class="on">Projects</button>
+          <button data-vc="tasks" class="ai-part">Tasks</button>
+          <button data-vc="check">Check</button>
+        </div>
+        <div id="vc-out" class="scroll">
+          <p>Sign in to upload your projects to vixcode.demoness.site, share code by link and check it with CodeProtection. <span class="ai-part">Tasks need no account: they run on this computer.</span></p>
+          <p class="empty">You sign in on the website, in your browser. CodeSec never sees your password: it only keeps a permission, encrypted on this computer, which you can take back here or on the site.</p>
+          <button id="vc-sign-in" class="vc-main">sign in with VixCode</button>
+          <form id="vc-code-form" hidden>
+            <p>Allow CodeSec in your browser. The page then shows a code: copy it, and paste it here.</p>
+            <div class="win-bar"><input id="vc-code" autocomplete="off" spellcheck="false" placeholder="code from the website" aria-label="Code from the website"><button>go on</button><button type="button" id="vc-cancel">cancel</button></div>
+          </form>
+        </div>
+        <div id="vc-tasks" class="scroll ai-part" hidden>
+          <p class="empty">A model on this computer writes the files. Nothing is sent anywhere, and nothing is in your project until you put it there.</p>
+          <form id="vc-new" class="vc-form">
+            <textarea id="vc-prompt" rows="3" maxlength="8000" placeholder="what should it make? It does not see your project"></textarea>
+            <div class="vix-row">
+              <select id="vc-model" aria-label="Model"></select>
+              <select id="vc-mode-place"></select>
+              <input id="vc-language" maxlength="30" pattern="[A-Za-z0-9+# .]*" placeholder="language (optional)" aria-label="Language">
+              <span class="spacer"></span>
+              <button id="vc-start">start</button>
+            </div>
+          </form>
+          <div id="vc-task"></div>
+          <div class="win-bar"><strong>Your tasks</strong><span class="spacer"></span><button id="vc-refresh">refresh</button></div>
+          <div id="vc-list"></div>
+        </div>
+        <div id="vc-share" class="scroll">
+          <p class="empty">Uploads the open project, or only the open file, to your VixCode account. Save your files first. There is no private storage: whoever has the link can read it. Files that look like they hold secrets are left out.</p>
+          <label><input type="checkbox" id="vc-keep" checked> keep for 7 days, encrypted (otherwise until the server restarts)</label>
+          <div class="win-bar"><button id="vc-share-project">upload this project</button><button id="vc-pick" aria-expanded="false" aria-controls="vc-picker">choose files</button><button id="vc-share-file">upload this file</button><button id="vc-upload-stop" hidden>stop</button></div>
+          <div id="vc-picker" hidden>
+            <p id="vc-count" class="empty" role="status"></p>
+            <div id="vc-files"></div>
+            <label for="vc-rules">Leave out, one on each line:</label>
+            <textarea id="vc-rules" rows="4" spellcheck="false" placeholder="*.log&#10;docs/old&#10;!docs/old/keep.md"></textarea>
+            <p class="empty">*.log is every such file, docs/old a path, and ! takes something back in. CodeSec remembers this for the project.</p>
+          </div>
+          <strong>Your uploads</strong>
+          <div id="vc-links"></div>
+        </div>
+        <div id="vc-check" class="scroll" hidden>
+          <p class="empty">Sends the open file, as it was last saved, to VixCode's CodeProtection. CodeSec's own scan, under Security, stays on this computer.</p>
+          <div class="win-bar"><button id="vc-scan">check this file</button></div>
+          <div id="vc-found"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Window: extensions imported from VS Code -->
+    <section class="win" id="win-extensions" hidden>
+      <div class="win-bar">
+        <button id="ext-import">import selected</button>
+        <button id="ext-all">select all</button>
+        <button id="ext-refresh">refresh</button>
+        <label>theme <select id="ext-theme"></select></label>
+        <span id="ext-status"></span>
+      </div>
+      <p class="note">Imports from the extensions installed in VS Code what works outside it: languages, syntax colouring, snippets and colour themes. They also appear in the command palette (Ctrl+Shift+P). An extension's own program (commands, debuggers, language servers) only runs in VS Code and is not imported; the palette lists its commands, marked as such.</p>
+      <div class="scroll" id="ext-body"><p class="empty">Looking for extensions…</p></div>
+    </section>
+
+    <!-- Window: settings -->
+    <section class="win" id="win-settings" hidden>
+      <div class="win-bar"><button id="settings-save">save</button><span id="settings-status"></span></div>
+      <div class="win-bar wb-only"><button id="vs-add">add my VS Code extensions</button><span id="vs-status"></span></div>
+      <div id="vs-list" hidden>
+        <p class="note">Installs the same extensions here from Open VSX. Extensions are programs with full access to your computer, so only add ones you trust. Some of Microsoft's own are not on Open VSX, because their licence only allows them in Microsoft's editors.</p>
+        <div id="vs-choices"></div>
+        <button id="vs-install">install selected</button>
+      </div>
+      <form id="settings-form" class="scroll"></form>
+    </section>
+  </main>
+
+  <div id="palette" hidden>
+    <div id="palette-box" role="dialog" aria-label="Command palette">
+      <input id="palette-input" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="palette-list" placeholder="type a command, theme, language or snippet">
+      <div id="palette-list" role="listbox"></div>
+    </div>
+  </div>
+
+  <div id="join-asks" role="alert"></div>
+
+  <!-- These libraries before Monaco's loader, whose global define() would otherwise swallow them -->
+  <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="../node_modules/vscode-textmate/release/main.js"></script>
+  <script src="../node_modules/vscode-oniguruma/release/main.js"></script>
+  <script src="../node_modules/monaco-editor/min/vs/loader.js"></script>
+  <script src="theme-colors.js"></script>
+  <script src="theme.js"></script>
+  <script src="live-ot.js"></script>
+  <script src="live-cursors.js"></script>
+  <script src="app.js"></script>
+  <script src="vix.js"></script>
+  <script src="vixcode.js"></script>
+  <script src="terminals.js"></script>
+  <script src="extensions.js"></script>
+  <script src="language.js"></script>
+  <script src="palette-match.js"></script>
+  <script src="palette.js"></script>
+  <script src="workbench.js"></script>
+</body>
+</html>

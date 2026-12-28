@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>CodeSec - Remote</title>
+  <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="ssh">
+  <section id="signin">
+    <div class="bottom-tabs" id="kinds">
+      <button data-kind="ssh" class="on">SSH server</button>
+      <button data-kind="ct">Containers and WSL</button>
+      <button data-kind="drive">Google Drive</button>
+      <button data-kind="smb">Windows share (SMB)</button>
+      <button data-kind="rdp">Remote Desktop (RDP)</button>
+    </div>
+    <div data-kind="ssh">
+    <div id="saved"></div>
+    <form id="connect-form" class="connect">
+      <label>host <input id="host" spellcheck="false" autocomplete="off" placeholder="example.com" required></label>
+      <label>port <input id="port" type="number" min="1" max="65535" value="22"></label>
+      <label>user <input id="user" spellcheck="false" autocomplete="off" placeholder="root" required></label>
+      <label>sign in with <select id="auth">
+        <option value="password">password</option>
+        <option value="key">private key file</option>
+        <option value="agent">SSH agent</option>
+      </select></label>
+      <label data-auth="password">password <input id="password" type="password" autocomplete="off"></label>
+      <label data-auth="key" hidden>key file <input id="key-path" spellcheck="false" autocomplete="off"><button type="button" id="pick-key">choose</button></label>
+      <label data-auth="key" hidden>passphrase <input id="passphrase" type="password" autocomplete="off" placeholder="if the key has one"></label>
+      <div><button id="connect">connect</button></div>
+    </form>
+    <p class="tokens">The connection is saved without its password, which is kept in memory until CodeSec closes.</p>
+    </div>
+    <div data-kind="ct" hidden>
+      <div class="win-bar"><button id="ct-refresh">refresh</button> <button id="ct-up" hidden>start this project's dev container</button></div>
+      <div id="ct-list" class="places"></div>
+      <p class="tokens">Docker and Podman containers, dev containers and WSL on this computer. A stopped container is started when you open it.</p>
+    </div>
+    <div data-kind="drive" hidden>
+      <div class="win-bar"><button id="drive-refresh">refresh</button></div>
+      <div id="drive-list" class="places"></div>
+      <p class="tokens">Uses the folder that Google Drive for desktop keeps on this computer. Files saved there are uploaded by Google's program, which also has the sign-in.</p>
+    </div>
+    <form data-kind="smb" class="connect" id="smb-form" hidden>
+      <label>share <input id="smb-share" spellcheck="false" autocomplete="off" placeholder="\\server\share\folder" required></label>
+      <label>user <input id="smb-user" spellcheck="false" autocomplete="off" placeholder="empty: your Windows account"></label>
+      <label>password <input id="smb-password" type="password" autocomplete="off"></label>
+      <div><button id="smb-browse">browse and transfer files</button> <button id="smb-open">open in editor</button></div>
+      <p class="tokens">Files are edited directly on the share, so saving changes them there. On a Windows server, an administrator can reach its drives as \\server\C$.</p>
+    </form>
+    <form data-kind="rdp" class="connect" id="rdp-form" hidden>
+      <label>computer <input id="rdp-host" spellcheck="false" autocomplete="off" placeholder="server name or address" required></label>
+      <label>port <input id="rdp-port" type="number" min="1" max="65535" value="3389"></label>
+      <label>user <input id="rdp-user" spellcheck="false" autocomplete="off"></label>
+      <label>share <select id="rdp-drive"><option value="folder">a transfer folder (only that)</option><option value="">nothing</option></select></label>
+      <div><button>connect</button> <button type="button" id="rdp-files">browse its files (SMB)</button></div>
+      <p class="tokens">Opens Windows Remote Desktop, which asks for the password. Files travel through the transfer folder: it opens here, and on the server it is a drive under \\tsclient. Remote Desktop itself does not let this computer list the server's own drives; browsing those goes through its Windows share, which needs an administrator and file sharing to be reachable.</p>
+    </form>
+  </section>
+
+  <section id="browser" hidden>
+    <div class="win-bar">
+      <button id="up" title="Parent folder">↑ up</button>
+      <form id="path-form"><input id="path" spellcheck="false" autocomplete="off" aria-label="Folder on the server"></form>
+      <button id="refresh">refresh</button>
+      <button id="disconnect">disconnect</button>
+    </div>
+    <div class="win-bar">
+      <button id="open-folder">open this folder in editor</button>
+      <button id="open-copy" title="Copy this folder to this computer and edit the copy; saving uploads. For servers where CodeSec cannot run.">edit a local copy</button>
+      <button id="send-project" title="Upload the project open in the main window into this folder">send open project here</button>
+      <button id="upload">upload files</button>
+      <button id="upload-folder">upload folder</button>
+      <button id="new-folder">+ folder</button>
+    </div>
+    <form id="name-form" class="win-bar" hidden><span id="name-label"></span><input id="name" spellcheck="false" autocomplete="off"><button>ok</button><button type="button" id="name-cancel">cancel</button></form>
+    <div id="files" class="scroll"></div>
+    <div class="win-bar">
+      <button id="terminal">terminal</button>
+      <button id="setup-server" hidden title="Copy CodeSec's command-line version and your settings to this server">set up CodeSec here</button>
+      <span id="server-tools" hidden>CodeSec on the server:
+        <button data-run="scan">scan</button> <button data-run="lint">lint</button> <button data-run="map">map</button>
+        <button data-run="deps">deps</button> <button data-run="build">build</button> <button data-run="test">test</button> <button data-run="share">share</button>
+      </span>
+    </div>
+    <div id="shell" hidden></div>
+  </section>
+  <p id="message" role="status"></p>
+  <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="theme-colors.js"></script>
+  <script src="theme.js"></script>
+  <script src="ssh.js"></script>
+</body>
+</html>

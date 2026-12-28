@@ -1,0 +1,101 @@
+'use strict';
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+const call = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
+const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, data) => fn(data));
+
+contextBridge.exposeInMainWorld('codesec', {
+  ready: call('ready'), openFolder: call('open-folder'), openFile: call('open-file'), rescan: call('rescan'),
+  exportReport: call('export'), read: call('read'), explain: call('explain'), fix: call('fix'), suppress: call('suppress'),
+  models: call('models'), chat: call('chat'), webSet: call('web-set'), onChatLookup: on('chat-lookup'), onMythosProgress: on('mythos-progress'), stop: call('stop'),
+  generateCode: call('generate-code'), generateStop: call('generate-stop'), generateInsert: call('generate-insert'),
+  generateScaffold: call('generate-scaffold'),
+  drop: (file) => ipcRenderer.invoke('open-path', webUtils.getPathForFile(file)),
+  openPath: call('open-path'),
+  settingsGet: call('settings-get'), settingsSet: call('settings-set'),
+  projectMap: call('project-map'), checkCVEs: call('check-cves'),
+  exportTargets: call('export-targets'), launchPentagi: call('launch-pentagi'), launchHexstrike: call('launch-hexstrike'),
+  fuzzBuild: call('fuzz-build'), fuzzSave: call('fuzz-save'), fuzzRun: call('fuzz-run'), fuzzStop: call('fuzz-stop'),
+
+  // Explorer / editor
+  fileTree: call('file-tree'), writeFile: call('write-file'),
+  createFile: call('create-file'), createFolder: call('create-folder'),
+  fsRename: call('fs-rename'), explorerContextMenu: call('explorer-context-menu'),
+
+  // Chat's agentic actions (run a command / move / copy / delete / create or write a file, approved per-use)
+  agentRunAction: call('agent-run-action'),
+
+  // Claude (Anthropic's Agent SDK working on the open project)
+  claudeSend: call('claude-send'), claudeAnswer: call('claude-answer'), claudeStop: call('claude-stop'),
+  claudeReset: call('claude-reset'), claudeForget: call('claude-forget'), claudeHasKey: call('claude-has-key'), claudeSetKey: call('claude-set-key'),
+  claudeTermStart: call('claude-term-start'), claudeTermWrite: call('claude-term-write'),
+  claudeTermResize: call('claude-term-resize'), claudeTermStop: call('claude-term-stop'),
+
+  // The account on VixCode
+  vixcode: call('vixcode'), onVixcode: on('vixcode-event'),
+  // Vix, in the code tab
+  vixAsk: call('vix-ask'), vixAnswer: call('vix-answer'), vixStop: call('vix-stop'), vixReset: call('vix-reset'), vixModel: call('vix-status'), vixWeb: call('vix-web'), onVix: on('vix-event'),
+
+  newWindow: call('new-window'), onSettingsChanged: on('settings-changed'),
+
+  // Discord
+  discordFile: call('discord-file'), discordStatus: call('discord-status'),
+
+  // MCP server (exposes the open project to external MCP clients)
+  mcpStatus: call('mcp-status'), mcpStart: call('mcp-start'), mcpStop: call('mcp-stop'),
+
+  // SSH: the server browser window, and the open project's link to a server folder
+  sshWindow: call('ssh-window'), sshLink: call('ssh-link'), sshAuto: call('ssh-auto'),
+  sshPush: call('ssh-push'), sshPushAll: call('ssh-push-all'), onSshLink: on('ssh-link'), onSshOpened: on('ssh-opened'),
+  onFileOpened: on('file-opened'), onCommandPalette: on('command-palette'),
+
+  // Run / Debug
+  lintText: call('lint-text'), compileStart: call('compile-start'), compileStop: call('compile-stop'), onChecked: on('checked'),
+  runStart: call('run-start'), runStop: call('run-stop'), debuggable: call('debuggable'),
+  debugStart: call('debug-start'), debugSetBreakpoints: call('debug-set-breakpoints'),
+  debugResume: call('debug-resume'), debugStepOver: call('debug-step-over'),
+  debugStepInto: call('debug-step-into'), debugStepOut: call('debug-step-out'),
+  debugEvaluate: call('debug-evaluate'), debugStop: call('debug-stop'),
+
+  // Language servers and ghost text
+  lspSync: call('lsp-sync'), lspClose: call('lsp-close'), lspAsk: call('lsp-ask'), lspAllow: call('lsp-allow'), lspOutside: call('lsp-outside'), lspHoverNamed: call('lsp-hover-named'), lspPlace: call('lsp-place'),
+  onLspState: on('lsp-state'), onLspProblems: on('lsp-problems'), onLspReset: on('lsp-reset'),
+  fixes: call('fixes'), ghostText: call('ghost-text'), ghostCancel: call('ghost-cancel'),
+
+  // Terminal
+  terminalStart: call('terminal-start'), terminalInput: call('terminal-input'), terminalOpen: call('terminal-open'), terminalClose: call('terminal-close'), terminalTasks: call('terminal-tasks'), terminalInterrupt: call('terminal-interrupt'),
+  terminalComplete: call('terminal-complete'),
+
+  // Extensions imported from VS Code
+  vscodeStart: call('vscode-start'), onVscodeStopped: on('vscode-stopped'), vscodeFiles: call('vscode-files'), vscodeFileSet: call('vscode-file-set'), onVscodeFile: on('vscode-file'),
+  extList: call('ext-list'), extImport: call('ext-import'), extRemove: call('ext-remove'), extLoad: call('ext-load'),
+
+  // Git / GitHub
+  gitAvailable: call('git-available'), gitStatus: call('git-status'), gitInit: call('git-init'),
+  gitExcluded: call('git-excluded'), gitExclude: call('git-exclude'), gitInclude: call('git-include'), onGitIgnoreChanged: on('git-ignore-changed'), features: call('features'),
+  gitStage: call('git-stage'), gitUnstage: call('git-unstage'), gitDiscard: call('git-discard'),
+  gitCommit: call('git-commit'), gitConcludeMerge: call('git-conclude-merge'),
+  gitCheckout: call('git-checkout'), gitNewBranch: call('git-new-branch'), gitMerge: call('git-merge'),
+  gitPull: call('git-pull'), gitPush: call('git-push'), gitFetch: call('git-fetch'), gitSync: call('git-sync'),
+  gitCancel: call('git-cancel'), gitNormalizeUrl: call('git-normalize-url'), gitClone: call('git-clone'),
+  ghStatus: call('gh-status'), ghLogin: call('gh-login'), ghPublish: call('gh-publish'),
+
+  // The on-device model
+  trainingStatus: call('training-status'), trainingOpen: call('training-open'),
+  trainingTextGet: call('training-text-get'), trainingTextSet: call('training-text-set'),
+  modelStatus: call('model-status'), modelDownload: call('model-download'), modelCancel: call('model-cancel'), onModelProgress: on('model-progress'),
+  // Cloud / collaborate
+  collabStatus: call('collab-status'), collabStart: call('collab-start'), collabStop: call('collab-stop'),
+  collabSetReadonly: call('collab-set-readonly'), collabNgrok: call('collab-ngrok'),
+  collabDomain: call('collab-domain'), onCollabDomainStatus: on('collab-domain-status'),
+  collabGuest: call('collab-guest'), collabGuestReadonly: call('collab-guest-readonly'), onCollabGuests: on('collab-guests'),
+  collabLiveSend: call('collab-live-send'), collabLiveSync: call('collab-live-sync'), onCollabLive: on('collab-live'),
+
+  onScanning: on('scanning'), onScanned: on('scanned'), onProblem: on('problem'), onFuzzLine: on('fuzz-line'),
+  onRunLine: on('run-line'), onRunExit: on('run-exit'),
+  onDebugPaused: on('debug-paused'), onDebugConsole: on('debug-console'), onDebugExited: on('debug-exited'),
+  onTerminalData: on('terminal-data'), onTerminalState: on('terminal-state'), onGitLine: on('git-line'), onClaude: on('claude-event'),
+  onClaudeTermData: on('claude-term-data'), onClaudeTermExit: on('claude-term-exit'),
+  onExplorerNewStart: on('explorer-new-start'), onExplorerRenameStart: on('explorer-rename-start'),
+  onPathRenamed: on('path-renamed'), onPathDeleted: on('path-deleted'),
+});

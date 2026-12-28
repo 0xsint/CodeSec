@@ -1,0 +1,183 @@
+{
+  "name": "codesec",
+  "productName": "CodeSec",
+  "version": "0.3.0",
+  "description": "Finds vulnerable code in a project, explains the risk and offers fixes. Runs on your machine.",
+  "author": "local",
+  "license": "UNLICENSED",
+  "private": true,
+  "desktopName": "codesec.desktop",
+  "main": "main.js",
+  "scripts": {
+    "sync": "node scripts/sync.js",
+    "start": "npm run sync && npm run vscode && node scripts/icon.js && electron .",
+    "test": "npm run sync && node --test test/engine.test.js test/runtime.test.js test/git.test.js test/collab.test.js test/live.test.js test/codegen.test.js test/shellrun.test.js test/mcp.test.js test/web.test.js test/claude.test.js test/claude-terminal.test.js test/claude-memory.test.js test/lint.test.js test/lint-tools.test.js test/complete.test.js test/vscode-import.test.js test/ssh.test.js test/git-exclude.test.js test/network.test.js test/server-kit.test.js test/folder-connection.test.js test/outside.test.js test/remote.test.js test/containers.test.js test/drives.test.js test/cloudflared.test.js test/model.test.js test/console-window.test.js test/settings.test.js test/theme.test.js test/terminals.test.js test/mythos.test.js test/lsp.test.js test/ghost.test.js test/vix.test.js test/vixcode.test.js test/upload-rules.test.js test/tasks.test.js test/discord.test.js test/instances.test.js test/vscode-host.test.js test/vscode-remote.test.js test/secrets.test.js test/explorer-menu.test.js",
+    "dist": "npm run sync && node scripts/vscode.js --build && node scripts/icon.js && node scripts/explorer.js && electron-builder --win nsis",
+    "dist:linux": "node scripts/linux.js",
+    "vscode": "node scripts/vscode.js"
+  },
+  "build": {
+    "appId": "local.codesec",
+    "productName": "CodeSec",
+    "files": [
+      "main.js",
+      "vscode-ui-dist/**",
+      "vscode-host.js",
+      "vscode-remote.js",
+      "preload.js",
+      "files.js",
+      "backend.js",
+      "remote.js",
+      "containers.js",
+      "drives.js",
+      "ws-client.js",
+      "ssh.js",
+      "ssh-window.js",
+      "ssh-preload.js",
+      "network.js",
+      "folder-connection.js",
+      "outside.js",
+      "features.js",
+      "server-kit.js",
+      "server/**",
+      "!server/vix/**",
+      "!server/mythos/__pycache__/**",
+      "!server/mythos/test_parity.py",
+      "detect.js",
+      "settings.js",
+      "runtime.js",
+      "git.js",
+      "collab.js",
+      "cloudflared.js",
+      "model.js",
+      "vix.js",
+      "vix-tools.js",
+      "vixcode.js",
+      "upload-rules.js",
+      "tasks.js",
+      "vix-context.js",
+      "vix.Modelfile",
+      "ollama-client.js",
+      "discord.js",
+      "instances.js",
+      "editor-settings.js",
+      "explorer-menu.js",
+      "console-window.js",
+      "window-color.js",
+      "live-docs.js",
+      "secrets.js",
+      "shellrun.js",
+      "terminals.js",
+      "lint.js",
+      "lint-tools.js",
+      "lsp.js",
+      "ghost.js",
+      "ghost-context.js",
+      "complete.js",
+      "vscode-import.js",
+      "mcp.js",
+      "web.js",
+      "claude.js",
+      "claude-memory.js",
+      "claude-terminal.js",
+      "claude-pty-host.js",
+      "scan-worker.js",
+      "ui/**",
+      "engine/**",
+      "build/icon.png",
+      "package.json",
+      "!**/node-pty/**/*.pdb",
+      "!**/claude-agent-sdk-*-musl/**",
+      "!node_modules/pyright/dist/*.map",
+      "!node_modules/@typescript/**",
+      "!node_modules/typescript/{dist,lib,bin,enums,vendor}/**"
+    ],
+    "npmRebuild": false,
+    "asarUnpack": [
+      "node_modules/node-pty/**",
+      "node_modules/@anthropic-ai/claude-agent-sdk-*/**",
+      "server/mythos/**",
+      "node_modules/pyright/**"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/@typescript",
+        "to": "typescript",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "vscode-server",
+        "to": "vscode-server",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "vscode-server/node_modules",
+        "to": "vscode-server/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "explorer-dist",
+          "to": "explorer",
+          "filter": [
+            "**/*"
+          ]
+        }
+      ]
+    },
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icon.png",
+      "category": "Development",
+      "executableName": "codesec",
+      "syncDesktopName": true,
+      "artifactName": "CodeSec-${version}-${arch}.AppImage"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
+      "artifactName": "CodeSec-Setup-${version}.exe"
+    },
+    "afterPack": "scripts/check-build.js"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "acorn": "^8.19.2",
+    "acorn-jsx": "^5.3.2",
+    "luaparse": "^0.3.1",
+    "monaco-editor": "^0.58.0",
+    "node-pty": "^1.1.0",
+    "ollama": "^0.6.4",
+    "pyright": "^1.1.414",
+    "ssh2": "^2.0.0",
+    "typescript": "^7.1.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
+  }
+}
