@@ -17,6 +17,7 @@
         <button role="menuitem" id="folder">Open folder…</button>
         <button role="menuitem" id="file">Open file…</button>
         <button role="menuitem" id="ssh-folder" title="A folder on an SSH server, in a container or WSL, in Google Drive or on a Windows share">Open remote folder…</button>
+        <button role="menuitem" id="join-open" title="Open a project that somebody shares from their CodeSec">Join shared project…</button>
         <button role="menuitem" id="new-window">New window</button>
         <hr>
         <button role="menuitem" id="export" disabled>Export security report…</button>
@@ -420,6 +421,20 @@
 
   <div id="join-asks" role="alert"></div>
 
+  <dialog id="join" aria-labelledby="join-title">
+    <form id="join-form">
+      <h2 id="join-title">Join a shared project</h2>
+      <p id="join-from"></p>
+      <div id="join-fields">
+        <label for="join-link">link</label><input id="join-link" spellcheck="false" autocomplete="off" placeholder="https://…/?token=…">
+        <label for="join-name">your name</label><input id="join-name" maxlength="40" autocomplete="off" placeholder="the host sees it">
+      </div>
+      <p>CodeSec copies the project's files to this computer and keeps both sides the same while you are in it. Only join people you trust, and look at their code before you run it.</p>
+      <p id="join-state" role="status"></p>
+      <div class="win-bar"><button id="join-go">join</button><button type="button" id="join-no">cancel</button></div>
+    </form>
+  </dialog>
+
   <!-- These libraries before Monaco's loader, whose global define() would otherwise swallow them -->
   <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
@@ -431,6 +446,7 @@
   <script src="live-ot.js"></script>
   <script src="live-cursors.js"></script>
   <script src="app.js"></script>
+  <script src="join.js"></script>
   <script src="vix.js"></script>
   <script src="vixcode.js"></script>
   <script src="terminals.js"></script>

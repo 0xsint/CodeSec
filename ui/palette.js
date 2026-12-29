@@ -7,6 +7,7 @@
 const BUTTONS = [
   ['new-window', 'File: New Window', null, 'Ctrl+Shift+N'],
   ['folder', 'File: Open Folder'], ['file', 'File: Open File'], ['ssh-folder', 'File: Open Remote (SSH, Container, WSL, Google Drive, Share)'],
+  ['join-open', 'Cloud: Join a Shared Project'],
   ['save-btn', 'File: Save', 'findings', 'Ctrl+S'], ['new-file-btn', 'File: New File', 'findings'], ['new-folder-btn', 'File: New Folder', 'findings'],
   ['rescan', 'Security: Rescan Project', null, 'F5'], ['export', 'Security: Export Report', null, 'Ctrl+E'],
   ['map-run', 'Security: Run Project Map', 'map'], ['deps-run', 'Security: Check Dependencies for CVEs', 'deps'],

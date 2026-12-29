@@ -86,6 +86,12 @@ export function createLive({ send, relative, saved, problem }) {
   monaco.editor.onDidCreateEditor(follow)
   monaco.editor.getEditors().forEach(follow)
 
+  /** The file was saved here; the host saves it too, once it has everything typed. A program may have written it, then the model follows in a moment. */
+  async function saveThere({ path, text }) {
+    for (let i = 0; i < 15 && files.has(path) && textOf(files.get(path).model) !== text; i++) await new Promise((r) => setTimeout(r, 100))
+    if (files.has(path)) files.get(path).client.save().catch(() => {}) // onError has said why
+  }
+
   return {
     set(now) {
       on = now
@@ -93,6 +99,10 @@ export function createLive({ send, relative, saved, problem }) {
       else for (const path of [...files.keys()]) detach(path)
     },
     receive(msg) {
+      // Of a project joined from another CodeSec (joined.js): the connection dropped, or is back.
+      if (msg.type === 'offline') { for (const { client } of files.values()) client.offline(); return }
+      if (msg.type === 'online') { for (const { client } of files.values()) client.open(); return }
+      if (msg.type === 'save') { saveThere(msg); return }
       const file = files.get(msg.path)
       if (!file) return
       file.client.receive(msg)

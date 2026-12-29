@@ -162,6 +162,15 @@ main { flex: 1; min-height: 0; position: relative; }
 #palette { position: fixed; inset: 0; z-index: 50; background: rgba(5, 8, 14, .45); }
 #palette-box { width: min(680px, 92vw); margin: 8vh auto 0; background: var(--float); border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); overflow: hidden; }
 #palette-input { width: 100%; box-sizing: border-box; padding: 10px 14px; border: none; border-bottom: 1px solid var(--edge); border-radius: 0; }
+#join { width: min(460px, 92vw); padding: 0 18px 14px; background: var(--float); color: inherit; border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
+#join::backdrop { background: rgba(5, 8, 14, .45); }
+#join h2 { margin: 14px 0 0; font-size: 15px; color: var(--strong); }
+#join p { margin: 8px 0; color: var(--muted); font-size: 12px; }
+#join #join-from { color: var(--accent-soft); font-size: 13px; overflow-wrap: anywhere; }
+#join #join-state { color: var(--strong); overflow-wrap: anywhere; }
+#join .win-bar { padding: 6px 0 0; border: none; }
+#join-state:empty { display: none; }
+#join-fields { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; }
 #palette-list { max-height: 55vh; overflow: auto; padding: 4px 0; }
 #palette-list .cmd { display: flex; gap: 12px; padding: 5px 14px; cursor: pointer; }
 #palette-list .cmd.on { background: var(--selected); }

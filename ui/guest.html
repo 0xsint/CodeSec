@@ -139,6 +139,9 @@ footer .gap{flex:1}
 #gate>div{display:grid;gap:14px;width:min(360px,calc(100vw - 40px))}
 #gate b{font-size:22px;color:var(--accent)}
 #gate form{display:flex;gap:8px}
+#gate .own{display:grid;gap:4px;margin:0;color:var(--muted)}
+a.own,.own a{color:var(--accent)}
+a.own{white-space:nowrap}
 #gate input{flex:1;min-width:0}
 
 @media (max-width:1000px) and (min-width:761px){.side{width:220px}#vixPane{width:280px}}
@@ -229,8 +232,8 @@ try { const saved = localStorage.getItem('codesec-colours'); if (saved === 'ligh
 setColours(colours);
 </script></head>
 <body>
-<div id="gate"><div><b>CodeSec</b><div id="gate-msg" role="status">Connecting…</div><form id="gate-form" hidden><input id="gate-token" aria-label="Token" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="token"><button class="main">Open</button></form><form id="name-form" hidden><input id="gate-name" aria-label="Your name" maxlength="40" autocomplete="nickname" placeholder="your name"><button class="main">Ask to join</button></form></div></div>
-<header id="app-header" hidden><b>CodeSec</b><button id="goto" class="quiet">Go to file…</button><div id="people" role="group" aria-label="Who is here"></div><span id="mode"></span></header>
+<div id="gate"><div><b>CodeSec</b><div id="gate-msg" role="status">Connecting…</div><form id="gate-form" hidden><input id="gate-token" aria-label="Token" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="token"><button class="main">Open</button></form><form id="name-form" hidden><input id="gate-name" aria-label="Your name" maxlength="40" autocomplete="nickname" placeholder="your name"><button class="main">Ask to join</button></form><p class="own" hidden><a data-own>Open in CodeSec</a><span>If you have CodeSec 0.3.1 or later, this opens the project in its full editor.</span></p></div></div>
+<header id="app-header" hidden><b>CodeSec</b><button id="goto" class="quiet">Go to file…</button><div id="people" role="group" aria-label="Who is here"></div><a data-own class="own" hidden title="Opens this project in the full editor, if you have CodeSec 0.3.1 or later">Open in CodeSec</a><span id="mode"></span></header>
 <main id="app-main" hidden>
   <nav id="panes" aria-label="Views">
     <button data-pane="files" title="Files"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3.5h7l4 4V17H8zM15 3.5V8h4M8 7H5v13.5h10.5V17"/></svg><span>Files</span></button>
@@ -295,6 +298,11 @@ const clients = new Map();  // path -> LiveClient, one for each tab, so switchin
 const ed = byId('editor');
 let sayTimer = null;
 const say = (text) => { byId('msg').textContent = text; clearTimeout(sayTimer); if (text) sayTimer = setTimeout(() => say(''), text.length < 20 ? 1800 : 6000); };
+// The whole editor, for those who have it: there is none for phones. The link itself is made as in app-link.js.
+if (token && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+  for (const a of document.querySelectorAll('[data-own]')) a.href = 'codesec://join?link=' + encodeURIComponent(location.origin + '/?token=' + token);
+  for (const x of document.querySelectorAll('.own')) x.hidden = false;
+}
 const wsOpen = () => !!ws && ws.readyState === WebSocket.OPEN;
 
 function api(path, opts) {

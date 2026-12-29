@@ -85,6 +85,7 @@ contextBridge.exposeInMainWorld('codesec', {
   trainingTextGet: call('training-text-get'), trainingTextSet: call('training-text-set'),
   modelStatus: call('model-status'), modelDownload: call('model-download'), modelCancel: call('model-cancel'), onModelProgress: on('model-progress'),
   // Cloud / collaborate
+  joinLink: call('join-link'), joinStart: call('join-start'), joinCancel: call('join-cancel'), joinLeave: call('join-leave'), onJoinState: on('join-state'), onJoinEnded: on('join-ended'),
   collabStatus: call('collab-status'), collabStart: call('collab-start'), collabStop: call('collab-stop'),
   collabSetReadonly: call('collab-set-readonly'), collabNgrok: call('collab-ngrok'),
   collabDomain: call('collab-domain'), onCollabDomainStatus: on('collab-domain-status'),

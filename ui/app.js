@@ -480,6 +480,9 @@ api.onCollabLive((msg) => {
     liveOn = false;
     vsSend({ type: 'live', on: false });
     for (const tab of openTabs.values()) if (tab.live) { const { live } = tab; tab.live = null; live.stop(); drawOthers(tab); }
+  } else if (msg.type === 'offline' || msg.type === 'online') { // of a project joined in joined.js
+    if (wb()) vsSend({ type: 'live-msg', msg });
+    else for (const tab of openTabs.values()) if (tab.live) { if (msg.type === 'online') tab.live.open(); else tab.live.offline(); }
   } else if (msg.type === 'people') { liveNow = msg.people; showPlaces(); } else if (wb()) vsSend({ type: 'live-msg', msg });
   else {
     const tab = openTabs.get(msg.path);
@@ -1292,6 +1295,12 @@ function renderCloud(status) {
   const typed = $('cloud-domain-name') && $('cloud-domain-name').value; // not saved until it is used
   const body = $('cloud-body');
   body.replaceChildren();
+  $('cloud-share').hidden = !!(status && status.joined);
+  if (status && status.joined) {
+    renderJoined(body, status.joined);
+    $('cloud-ngrok').hidden = $('cloud-domain').hidden = true;
+    return;
+  }
   if (!status) {
     $('cloud-share').textContent = 'start sharing';
     const roInput = document.createElement('input'); roInput.type = 'checkbox'; roInput.id = 'cloud-readonly'; roInput.checked = true;
@@ -1307,7 +1316,12 @@ function renderCloud(status) {
   if (status.askToken) { // an agent of an older version on a server has none
     const outside = status.domainUrl || status.publicUrl;
     body.append(linkRow('invite for Discord', `${outside || `http://${status.lan || 'localhost'}:${status.port}`}/?token=${status.askToken}`));
-    body.append(el('p', 'tokens', `Paste this into a Discord chat. It opens in the browser, for everyone: nobody needs CodeSec, or Discord's game invites. Whoever opens it always waits until you let them in.${outside ? '' : ' It only works on this network until you get a public link or use your domain.'}`));
+    body.append(el('p', 'tokens', `Paste this into a Discord chat. It opens in the browser, for everyone: nobody needs CodeSec, or Discord's game invites. Those who have CodeSec can click "Open in CodeSec" there to get the whole editor. Whoever opens it always waits until you let them in.${outside ? '' : ' It only works on this network until you get a public link or use your domain.'}`));
+  }
+  if (status.askToken) {
+    const outside = status.domainUrl || status.publicUrl || `http://${status.lan || 'localhost'}:${status.port}`;
+    body.append(linkRow('opens CodeSec', `codesec://join?link=${encodeURIComponent(`${outside}/?token=${status.askToken}`)}`));
+    body.append(el('p', 'tokens', 'Opens this project straight in the CodeSec of whoever has it installed. Many chats, Discord too, do not make it clickable; the invite above works everywhere.'));
   }
   body.append(linkRow('local / LAN', `http://${status.lan || 'localhost'}:${status.port}/?token=${status.token}`));
   body.append(el('p', 'tokens', 'Works immediately for anyone on this network. For people elsewhere, get a public link with ngrok, or use your own domain with cloudflared (either has to be installed).'));
@@ -2269,4 +2283,6 @@ document.addEventListener('drop', (e) => {
   applyNoAi();
   $('chat-web').checked = settings.web.enable;
   setTimeout(() => { if (!projectRoot) vsStart(); }, 700); // with a project, its scan does
+  const asked = await api.joinLink(); // started by a codesec:// link
+  if (asked) askToJoin(asked);
 })();

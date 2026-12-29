@@ -21,7 +21,7 @@ if (process.platform === 'linux') {
       mkdir -p /work/p/codesec && cd /work/p
       find codesec -mindepth 1 -maxdepth 1 ! -name node_modules -exec rm -rf {} +
       rm -rf src training
-      tar -C /src --exclude=codesec/node_modules --exclude=codesec/dist --exclude=codesec/vscode-server --exclude=codesec/vscode-ui/node_modules --exclude='*.gguf' -cf - ${sources.join(' ')} | tar -xf -
+      tar -C /src --exclude=codesec/.git --exclude=codesec/node_modules --exclude=codesec/dist --exclude=codesec/vscode-server --exclude=codesec/vscode-ui/node_modules --exclude='*.gguf' -cf - ${sources.join(' ')} | tar -xf -
       cd codesec
       if ! cmp -s package-lock.json node_modules/.built-from; then npm ci --no-audit --no-fund; cp package-lock.json node_modules/.built-from; fi
       node scripts/linux.js

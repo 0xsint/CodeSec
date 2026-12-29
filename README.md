@@ -8,7 +8,7 @@ CodeSec finds vulnerable code in a project, explains the risk and offers fixes. 
 - **More checks**: known vulnerabilities in dependencies, a project map of routes and inputs, fuzzing, and reports in Markdown or SARIF.
 - **VS Code's editor**: extensions from Open VSX, code completion, debugging, terminals and Git.
 - **Remote projects**: folders over SSH, in containers and in WSL.
-- **Working together**: share a project by link, edit it together in a browser, and approve each person who joins. Friends can also join from Discord.
+- **Working together**: share a project by link, edit it together in a browser, and approve each person who joins. Friends can also join from Discord. Those who have CodeSec can click "Open in CodeSec" to open the shared project in their own full editor.
 - **On-device AI**: chat, code generation, suggestions while typing, coding tasks, and Vix, an assistant who asks before she changes or runs anything. All of it runs in [Ollama](https://ollama.com).
 - **Claude (optional)**: Claude Code in a terminal, or a panel that uses your own API key.
 - **VixCode account (optional)**: upload a project, without the files you exclude, and download it on another computer.

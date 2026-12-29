@@ -572,7 +572,7 @@ function createBackend({ send, ui, getSettings, features, outside, vix = null, s
     const hostPeer = handle.live.connect((msg) => send('collab-live', msg), { host: true });
     collabSession = { handle, hostPeer, root: open.root, port };
     send('collab-live', { type: 'started' });
-    return { port, token: handle.token, askToken: handle.askToken, readOnly: handle.readOnly };
+    return { port, token: handle.token, askToken: handle.askToken, readOnly: handle.readOnly, secrets: handle.secrets };
   });
   on('collab-set-readonly', (readOnly) => { if (collabSession) collabSession.handle.setReadOnly(readOnly); });
   on('collab-guest', (id, allow) => { if (collabSession) collabSession.handle.decide(String(id), allow === true); });
