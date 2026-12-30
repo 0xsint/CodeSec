@@ -7,6 +7,7 @@
 const BUTTONS = [
   ['new-window', 'File: New Window', null, 'Ctrl+Shift+N'],
   ['folder', 'File: Open Folder'], ['file', 'File: Open File'], ['ssh-folder', 'File: Open Remote (SSH, Container, WSL, Google Drive, Share)'],
+  ['join-open', 'Cloud: Join a Shared Project'],
   ['save-btn', 'File: Save', 'findings', 'Ctrl+S'], ['new-file-btn', 'File: New File', 'findings'], ['new-folder-btn', 'File: New Folder', 'findings'],
   ['rescan', 'Security: Rescan Project', null, 'F5'], ['export', 'Security: Export Report', null, 'Ctrl+E'],
   ['map-run', 'Security: Run Project Map', 'map'], ['deps-run', 'Security: Check Dependencies for CVEs', 'deps'],
@@ -16,6 +17,8 @@ const BUTTONS = [
   ['ssh-push', 'SSH: Upload Changes'], ['cloud-share', 'Cloud: Start or Stop Sharing', 'cloud'], ['mcp-share', 'MCP: Start or Stop Server', 'cloud'],
   ['training-open', 'AI: Open Training Data Folder', 'chat'],
   ['model-get', 'AI: Download the On-Device Model', 'chat'],
+  ['model-remove', 'AI: Remove the Chosen Model', 'chat'],
+  ['own-model-search', 'AI: Search Ollama and Hugging Face for a Model', 'chat'],
   ['vc-sign-in', 'VixCode: Sign In', 'vixcode'], ['vc-sign-out', 'VixCode: Sign Out', 'vixcode'],
   ['vc-share-project', 'VixCode: Upload This Project', 'vixcode'], ['vc-refresh', 'VixCode: Refresh Tasks', 'vixcode'], ['vc-pick', 'VixCode: Choose Files to Upload', 'vixcode'], ['vc-share-file', 'VixCode: Upload This File', 'vixcode'], ['vc-scan', 'VixCode: Check This File', 'vixcode'],
   ['claude-term-start', 'Claude: Start Claude Code', 'claude'],

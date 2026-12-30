@@ -64,25 +64,51 @@ $('vix-web').onchange = async () => {
 async function showVixBar() {
   if (!$('vix-get-stop').hidden) return; // it is being downloaded
   const s = await api.vixModel();
+  showVixModels(s);
   $('vix-get-bar').hidden = !s.offer;
   if (!s.offer) return;
-  $('vix-get').textContent = s.ready ? `change her size (${s.gb} GB)` : `get Vix (${s.gb} GB)`;
+  $('vix-get').textContent = s.model ? `get ${s.model}` : s.ready ? `change her size (${s.gb} GB)` : `get Vix (${s.gb} GB)`;
   $('vix-get-status').textContent = s.running ? 'Runs on this computer, in Ollama.' : 'She runs in Ollama, a free program. Install or start it first.';
 }
-$('vix-get').onclick = async () => {
+/** The model behind her. Only the C# version has a choice. */
+function showVixModels({ model, models }) {
+  $('vix-model-bar').hidden = !models;
+  if (!models) return;
+  const there = !model || models.some((m) => m.name === model);
+  $('vix-model').replaceChildren(new Option("Vix's own (Qwen2.5-Coder 7B)", ''), ...models.map((m) => new Option(m.info ? `${m.name} (${m.info})` : m.name, m.name)), ...(there ? [] : [new Option(`${model} (not installed)`, model)]));
+  $('vix-model').value = model;
+}
+async function chooseForVix(name) {
+  try {
+    const chosen = await api.vixChoose(name);
+    $('vix-status').textContent = chosen ? `Vix now uses ${chosen}.` : 'Vix uses her own model.';
+  } catch (err) { $('vix-status').textContent = message(err); }
+  settings = await api.settingsGet();
+  await showVixBar();
+}
+$('vix-model').onchange = () => chooseForVix($('vix-model').value);
+$('vix-model-find').onclick = () => openModels('vix');
+
+/** Downloads a model in her tab. name: one to use from now on, or nothing for the one that is chosen already. */
+async function getForVix(name) {
+  const pick = !!name;
+  $('vix-get-bar').hidden = false;
+  $('vix-get').hidden = pick;
   $('vix-get').disabled = true;
   $('vix-get-stop').hidden = false;
   $('vix-get-status').textContent = 'looking for Ollama…';
   let end = '';
   try {
-    const r = await api.modelDownload('vix:latest');
+    const r = await api.modelDownload(name || settings.vix.model || 'vix:latest', 'vix');
+    if (r.ok && pick) await chooseForVix(r.name);
     end = r.ok ? '' : r.cancelled ? 'cancelled. What was downloaded is kept for next time.' : r.error;
   } catch (err) { end = message(err); }
-  $('vix-get').disabled = false;
+  $('vix-get').disabled = $('vix-get').hidden = false;
   $('vix-get-stop').hidden = true;
   await showVixBar();
-  if (end) $('vix-get-status').textContent = end; else { $('vix-status').textContent = 'ready.'; loadModels(); loadModels($('gen-model')); if ($('vc-model').options.length) vcLoadModels(); }
-};
+  if (end) { if ($('vix-get-bar').hidden) $('vix-status').textContent = end; else $('vix-get-status').textContent = end; } else { if (!pick) $('vix-status').textContent = 'ready.'; loadModels(); loadModels($('gen-model')); if ($('vc-model').options.length) vcLoadModels(); }
+}
+$('vix-get').onclick = () => getForVix();
 $('vix-get-stop').onclick = () => api.modelCancel();
 
 /** For the Cloud tab: whether guests may talk to her. */

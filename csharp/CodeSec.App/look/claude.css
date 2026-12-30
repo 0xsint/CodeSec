@@ -1,0 +1,168 @@
+/* The chat screen, see chats.js. All colours are the page's own, so themes apply to it too. */
+.cg .spacer { flex: 1; }
+#win-chat .kind { position: relative; inset: auto; flex: 1; min-height: 0; background: none; }
+#win-chat .scroll { padding: 12px 14px; overscroll-behavior: contain; }
+.cg button { white-space: nowrap; }
+.cg-hint { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+.cg .plus { color: var(--green); }
+.cg .minus { color: var(--red); }
+.cg .cg-main { border-color: transparent; background: var(--main) border-box; color: var(--on-main); font-weight: 700; }
+.cg .cg-main:hover:not(:disabled) { background: var(--main-hover) border-box; }
+.cg-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* The conversation */
+.cg .you { width: fit-content; max-width: 88%; margin: 14px 0 10px auto; border-radius: 16px 16px 4px 16px; overflow-wrap: anywhere; }
+.cg-text { margin: 8px 0; overflow-wrap: anywhere; }
+.cg-text .table { overflow-x: auto; }
+.cg-writing > :last-child::after { content: ""; display: inline-block; width: 7px; height: 1em; margin-left: 3px; vertical-align: text-bottom; border-radius: 2px; background: var(--accent); animation: cg-blink 1s steps(2) infinite; }
+.cg-failed { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--alert-line); border-radius: 12px; background: var(--alert-bg); color: var(--alert-text); overflow-wrap: anywhere; }
+
+/* What Claude does: one line each, which opens */
+.cg-tool { margin: 6px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--float); overflow: hidden; }
+.cg-tool > summary { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 12px; cursor: pointer; list-style: none; font-size: 13px; }
+.cg-tool > summary::-webkit-details-marker { display: none; }
+.cg-tool > summary:hover { background: var(--raised); }
+.cg-tool > summary:focus-visible { outline-offset: -2px; border-radius: 12px; }
+.cg-tool > summary strong { flex: none; color: var(--strong); }
+.cg-what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font: 12px var(--mono); }
+.cg .cg-path { min-width: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--blue); overflow: hidden; text-overflow: ellipsis; font: 12px/1.6 var(--mono); text-align: left; }
+.cg .cg-path:hover { text-decoration: underline; }
+.cg-count { flex: none; display: flex; gap: 6px; margin-left: auto; font: 12px var(--mono); }
+.cg-mark { flex: none; display: grid; place-items: center; width: 14px; height: 14px; font: 700 12px/1 var(--sans); }
+.cg-mark.runs::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--edge); border-top-color: var(--accent); border-radius: 50%; animation: cg-turn .8s linear infinite; }
+.cg-mark.done::before { content: "✓"; color: var(--green); }
+.cg-mark.failed::before { content: "✕"; color: var(--red); }
+.cg-body { border-top: 1px solid var(--line); }
+.cg-body:empty { display: none; }
+.cg-body pre { max-height: 320px; padding: 8px 12px; overflow: auto; background: var(--deep); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cg-body > .cg-out { border-top: 1px solid var(--line); color: var(--log); }
+.cg-body > .cg-error { color: var(--danger); }
+.cg-body > div > .cg-hint { margin: 0; padding: 6px 12px; }
+.cg-diff span { display: block; min-height: 1.4em; margin: 0 -12px; padding: 0 12px; }
+.cg-diff .plus { background: color-mix(in srgb, var(--green) 10%, transparent); }
+.cg-diff .minus { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.cg-kids { padding: 2px 10px; border-top: 1px solid var(--line); }
+
+/* Something that waits for the user */
+.cg-wants { border-color: var(--yellow); }
+.cg-ask { padding: 10px 12px; border-top: 1px solid var(--line); background: var(--ask-bg); }
+.cg-ask p { margin: 0 0 8px; color: var(--strong); }
+.cg-ask .cg-hint { margin: 0; }
+.cg-ask fieldset { margin: 0 0 10px; padding: 0; border: 0; min-width: 0; }
+.cg-ask legend { padding: 0; margin-bottom: 4px; color: var(--strong); font-weight: 700; }
+.cg-ask label { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; cursor: pointer; }
+.cg-ask small { display: block; color: var(--muted); font-size: 12px; }
+.cg-ask input[type=text] { width: 100%; margin-top: 4px; }
+
+/* Files it edited, and what it is doing */
+.cg-changed { flex: none; border-top: 1px solid var(--line); font-size: 12.5px; }
+.cg-changed summary { padding: 5px 14px; color: var(--soft); cursor: pointer; }
+.cg-changed > div { max-height: 130px; padding: 0 14px 6px 28px; overflow: auto; }
+.cg-changed > div > div { display: flex; gap: 10px; }
+.cg-state { flex: none; display: flex; align-items: baseline; gap: 8px; min-height: 26px; padding: 4px 14px 0; color: var(--muted); font-size: 12.5px; }
+.cg-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.cg-state:not(.cg-works, .cg-asks) .cg-dot { display: none; }
+.cg-works .cg-dot { background: var(--accent); animation: cg-pulse 1.4s ease-in-out infinite; }
+.cg-asks .cg-dot { background: var(--yellow); }
+.cg-clock { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Where the user writes */
+#win-chat .cg-form { position: relative; display: flex; flex: none; flex-direction: column; align-items: stretch; gap: 4px; margin: 6px 10px 10px; padding: 6px; border: 1px solid var(--edge); border-radius: 18px; background: var(--raised); }
+#win-chat .cg-form:focus-within { border-color: var(--accent); }
+#win-chat .cg-form textarea, #win-chat .cg-form textarea:focus-visible { flex: none; min-height: 48px; max-height: 220px; border: 0; background: none; box-shadow: none; field-sizing: content; }
+#win-chat .cg-form textarea { width: 100%; resize: none; }
+.cg-tools label { color: var(--soft); font-size: 12.5px; white-space: nowrap; }
+.cg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cg-tools > :last-child, .cg-tools > :has(+ [hidden]:last-child) { margin-left: auto; } /* stop takes the place of send */
+.cg .cg-quiet { max-width: 140px; text-overflow: ellipsis; padding: 3px 8px; border-color: transparent; border-radius: 999px; background: none; color: var(--soft); font-size: 12.5px; }
+.cg .cg-quiet option { background: var(--float); color: var(--text); }
+.cg .cg-quiet:hover:not(:disabled) { background: var(--raised-hover); }
+.cg-files { position: absolute; z-index: 5; right: 6px; bottom: calc(100% + 4px); left: 6px; max-height: 240px; padding: 4px; overflow: auto; border: 1px solid var(--edge); border-radius: 12px; background: var(--float); box-shadow: 0 8px 28px rgb(0 0 0 / .4); font: 12.5px var(--mono); }
+.cg-files div { padding: 4px 10px; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.cg-commands div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.cg-commands strong { color: var(--strong); }
+.cg-commands span { color: var(--muted); }
+.cg-commands small { flex: 1 1 180px; color: var(--muted); font: 12px var(--sans, inherit); }
+.cg-lists { position: relative; }
+.cg-files div[aria-selected=true] { background: var(--selected); color: var(--strong); }
+
+/* Attached files */
+.cg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cg-chips:empty { display: none; }
+.cg-form > .cg-chips { padding: 4px 6px 0; }
+.you > .cg-chips { margin-top: 6px; }
+#vix-ask > .cg-chips { margin-bottom: 6px; }
+.cg-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 3px 8px; border: 1px solid var(--edge); border-radius: 10px; background: var(--float); color: var(--text); font-size: 12px; }
+.cg-chip img { width: 26px; height: 26px; border-radius: 5px; object-fit: cover; }
+.cg-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cg-chip small { flex: none; color: var(--muted); }
+.cg-chip button { padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 12px; }
+.cg-chip button:hover:not(:disabled) { background: none; color: var(--danger); }
+.cg-attach { font-size: 15px !important; line-height: 1.2; }
+#vix-ask .cg-attach { padding: 1px 8px; }
+.cg-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+/* Claude Code: its terminal, when it has something to ask, or all the time */
+.cg-log { flex: 1; min-height: 0; overflow: auto; }
+.cg-screen { display: flex; flex: 0 0 52%; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--deep); }
+.cg-screen.cg-full { flex: 1; }
+.cg-choices { flex: none; max-height: 40%; padding: 8px 12px; overflow: auto; border-top: 1px solid var(--yellow); background: var(--ask-bg); }
+.cg-choices:empty { display: none; }
+.cg-choices button { max-width: 100%; white-space: normal; text-align: left; }
+.cg-pending { opacity: .6; }
+.cg .cg-command { font-family: var(--mono); font-size: 12.5px; }
+.cg-output { margin: 4px 0 10px; color: var(--muted); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cg-menu > .cg-ask { border: 0; }
+.cg-options { display: grid; gap: 6px; margin: 10px 0; }
+.cg .cg-options button { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 8px 14px; border-radius: 12px; text-align: left; white-space: normal; }
+.cg-options .cg-now { border-color: var(--accent); }
+.cg-options small { grid-column: 1 / -1; color: var(--muted); font-weight: 500; }
+.cg-tick { color: var(--green); font-size: 12px; }
+.cg-asks > [role=status] { color: var(--yellow); }
+
+/* The local model */
+.cg-more { flex: none; border-bottom: 1px solid var(--line); }
+.cg-more > summary { padding: 6px 14px; color: var(--soft); font-size: 12.5px; cursor: pointer; }
+.cg-more .win-bar { border: 0; }
+#log:empty::before { content: "Ask about this project. The model runs on this computer, and nothing is sent anywhere unless you turn on web access."; color: var(--muted); }
+
+/* Before the first message */
+.cg-welcome { max-width: 560px; margin: 4vh auto 0; }
+.cg-welcome h2 { margin: 0 0 12px; font-size: 20px; }
+.cg-welcome > .cg-hint { margin-top: 16px; }
+.cg-ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.cg-ideas button { display: flex; flex-direction: column; justify-content: flex-start; padding: 10px 14px; border-color: var(--line); border-radius: 14px; background: var(--float); text-align: left; white-space: normal; }
+.cg-ideas strong { color: var(--strong); }
+.cg-ideas span { color: var(--muted); font-size: 12px; font-weight: 500; }
+
+@keyframes cg-turn { to { rotate: 1turn; } }
+@keyframes cg-blink { 50% { opacity: 0; } }
+@keyframes cg-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .cg * { animation: none !important; } }
+
+/* Codex: its plan, and signing in */
+.cg-plan { margin: 8px 0; padding: 8px 12px 8px 34px; border: 1px solid var(--line); border-radius: 12px; background: var(--float); list-style: "○  "; }
+.cg-plan .now { color: var(--strong); font-weight: 700; list-style: "◐  "; }
+.cg-plan .done { color: var(--muted); list-style: "✓  "; }
+.cg-account { margin: 0; }
+.cg-key { display: flex; gap: 6px; margin-top: 10px; }
+.cg-key input { flex: 1; min-width: 0; }
+
+/* How much is used, see meter() in claude-log.js */
+.cg-usage { flex: none; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cg-usage > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 5px 14px; cursor: pointer; list-style: none; }
+.cg-usage > summary::-webkit-details-marker { display: none; }
+.cg-usage > summary::after { content: "▾"; margin-left: auto; }
+.cg-usage[open] > summary::after { content: "▴"; }
+.cg-usage > summary:hover { background: var(--raised); }
+.cg-usage > summary:focus-visible { outline-offset: -2px; }
+.cg-usage-name { color: var(--soft); font-weight: 700; }
+.cg-gauge { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cg-gauge b { color: var(--strong); }
+.cg-gauge i { width: 44px; height: 5px; border-radius: 3px; background: linear-gradient(var(--fill, var(--accent)) 0 0) 0 / var(--used) 100% no-repeat var(--edge); }
+.cg-gauge.cg-high { --fill: var(--yellow); }
+.cg-gauge.cg-full-up { --fill: var(--red); }
+.cg-usage dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 4px 14px 8px; }
+.cg-usage dd { margin: 0; color: var(--strong); overflow-wrap: anywhere; }
+.cg-usage > .cg-hint { margin: 0 14px 8px; font-size: 12px; }
+.cg-code strong { color: var(--strong); font: 700 18px var(--mono); letter-spacing: 2px; user-select: all; }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Acornima.Extras" Version="1.9.6" />
+    <EmbeddedResource Include="Data\*.json" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\engine\codegen-examples.json;..\..\engine\Modelfile;..\..\vix.Modelfile" LogicalName="%(Filename)%(Extension)" />
+    <!-- Goes with converted extensions, as source -->
+    <Compile Remove="Convert\Runtime\**" />
+    <EmbeddedResource Include="Convert\Runtime\*;JsRegex.cs" LogicalName="runtime/%(Filename)%(Extension)" />
+    <PackageReference Include="Porta.Pty" Version="2.2.7" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
+  </ItemGroup>
+</Project>

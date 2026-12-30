@@ -4,8 +4,7 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./live-ot'));
   else root.LiveCursors = factory(root.LiveOT);
-}(typeof self !== 'undefined' ? self : this, ({ COLOURS, placeOf }) => {
-  const colourOf = (n) => COLOURS[Number(n) % COLOURS.length] || COLOURS[0];
+}(typeof self !== 'undefined' ? self : this, ({ colourOf, inkOn, placeOf }) => {
   /** A name, chosen by a stranger, as a CSS string that cannot end early. */
   const quoted = (name) => `"${String(name).slice(0, 40).replace(/[^\p{L}\p{N} ]/gu, (c) => `\\${c.codePointAt(0).toString(16)} `)}"`;
   const BASE = `
@@ -19,7 +18,7 @@
   function rulesFor({ id, name, colour }) {
     const c = colourOf(colour);
     const rules = `.live-caret.live-p${Number(id)} { border-color: ${c}; }
-.live-caret.live-p${Number(id)}::after { content: ${quoted(name)}; background: ${c}; }
+.live-caret.live-p${Number(id)}::after { content: ${quoted(name)}; background: ${c}; color: ${inkOn(c)}; }
 .live-chosen-p${Number(id)} { background: ${c}40; }`;
     if (known.get(id) === rules) return;
     known.set(id, rules);

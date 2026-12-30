@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>codesec</AssemblyName>
+    <RootNamespace>CodeSec.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CodeSec.Core\CodeSec.Core.csproj" />
+  </ItemGroup>
+</Project>

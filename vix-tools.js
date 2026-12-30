@@ -8,6 +8,8 @@ const path = require('path');
 const { resolveInside, resolveNewInside, movePath } = require('./files');
 const { which } = require('./lint-tools');
 const { projectFiles, readText, isSecret } = require('./vix-context');
+const { compiler, SOURCE } = require('./msvc');
+const { compare } = require('./vix-check');
 const web = require('./web');
 
 const SOUNDS = ['jump', 'coin', 'laser', 'explosion', 'powerup', 'hurt', 'click', 'win'];
@@ -60,7 +62,15 @@ const DIRECT = {
   '.lua': ['Lua', 'lua'], '.swift': ['Swift', 'swift'],
 };
 const SLOW = new Set(['.cs', '.fsx', '.kts', '.scala', '.zig', '.nim', '.go', '.cr']); // they compile first
-const COMPILED = { '.rs': ['Rust', 'rustc'], '.cpp': ['C++', 'g++', 'clang++'], '.c': ['C', 'gcc', 'clang'] };
+/** How to make a program from a file that has to be compiled first: { language, bin, args(exe), env }. null for other files. */
+async function compilerFor(file) {
+  const cpp = SOURCE.test(file);
+  if (!cpp && !/\.rs$/i.test(file)) return null;
+  const language = !cpp ? 'Rust' : /\.c$/i.test(file) ? 'C' : 'C++';
+  const found = cpp ? await compiler(file, which) : which('rustc') && { bin: which('rustc'), args: (exe) => [file, '-o', exe] };
+  if (!found) throw new Error(`${language} is not installed on this computer, so the file was not run`);
+  return { language, ...found };
+}
 
 /** Git's own bash first on Windows; which() leaves out the one that starts WSL. */
 function findBash() {
@@ -96,8 +106,8 @@ function endTree(child) {
   } else try { process.kill(-child.pid, 'SIGKILL'); } catch { /* it had ended */ }
 }
 /** Starts [program, ...args] with its output kept in `child.output` (the newest part), and `child.ended` for its exit code. */
-function start([bin, ...args], cwd) {
-  const env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8', NO_COLOR: '1', DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' };
+function start([bin, ...args], cwd, own) {
+  const env = { ...(own || process.env), PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8', NO_COLOR: '1', DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1' };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = cp.spawn(bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !WINDOWS });
   child.output = '';
@@ -144,12 +154,114 @@ function wav(samples) {
 }
 
 /* ---------------- editing ---------------- */
+const SETS = /^(?:module\.exports\s*=|export\s+default\b|export\s*\{)/;
+/**
+ * She often names one line to replace, and writes what stands below it once more as well, which would then be there twice.
+ * Returns `old` with those lines added, where the file (`text`, which has `old` at `at`) goes on just like that.
+ */
+function withRepeated(text, at, old, next) {
+  if (next === old || !next.startsWith(old.trimEnd())) return old;
+  const [below, more] = [text.slice(at + old.trimEnd().length), next.slice(old.trimEnd().length)].map((s) => s.split('\n'));
+  if (below[0].trim() || more[0].trim()) return old; // it ends inside a line
+  let n = 1;
+  while (n < below.length && n < more.length && below[n].trimEnd() === more[n].trimEnd()) n++;
+  if (!below.slice(1, n).some((l) => /\w/.test(l))) return old; // only brackets and empty lines: that can be chance
+  // What a file exports is set once, and stands last: hers is the new one.
+  const last = more.filter((l) => l.trim()).pop();
+  let end = n;
+  while (end < below.length && !below[end].trim()) end++;
+  if (SETS.test(last) && end < below.length && SETS.test(below[end]) && /[;})\w]\s*$/.test(below[end]) && !/\{\s*$/.test(below[end]) && SETS.exec(last)[0] === SETS.exec(below[end])[0]) n = end + 1;
+  return old.trimEnd() + below.slice(0, n).join('\n');
+}
+
+/** The lines of a long file that look most like the ones she wanted to change, so that she can copy them. */
+function nearest(text, old) {
+  const bag = (l) => new Set(l.toLowerCase().match(/\w+/g) || []);
+  const want = old.split('\n').map(bag).filter((b) => b.size);
+  if (!want.length) return '';
+  const lines = text.split('\n').map(bag);
+  let best = 0;
+  let at = -1;
+  lines.forEach((_l, i) => {
+    let score = 0;
+    want.slice(0, 12).forEach((w, j) => { const have = lines[i + j]; if (have) for (const x of w) if (have.has(x)) score += 1 / w.size; });
+    if (score > best) { best = score; at = i; }
+  });
+  if (at < 0 || best < Math.min(want.length, 12) * 0.4) return '';
+  const from = Math.max(0, at - 4);
+  return `The closest lines, from line ${from + 1}, are:\n${text.split('\n').slice(from, at + Math.min(want.length, 20) + 5).join('\n').slice(0, 1500)}`;
+}
+
+/** The function that line `n` (from 1) is in, as it stands in the file, if that is short. '' if there is none. */
+function functionAt(text, n) {
+  const lines = text.split('\n');
+  const indent = (l) => /^[ \t]*/.exec(l)[0].length;
+  const starts = /^\s*(?:(?:export|default|public|private|protected|internal|static|async|override|virtual|pub|final)\s+)*(?:def|function|func|fn|fun)\b|^\s*(?:(?:public|private|protected|internal|static|async|override|virtual)\s+)+[\w<>[\], ]+\(|^\s*(?!(?:if|for|while|switch|catch)\b)(?:async\s+)?[\w$]+\s*\([^;]*\)\s*\{\s*$|^\s*(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>/;
+  let from = Math.min(n, lines.length) - 1;
+  const inner = lines[from].trim() ? indent(lines[from]) : Infinity;
+  while (from >= 0 && !(starts.test(lines[from]) && (from === n - 1 || indent(lines[from]) < inner))) from--;
+  if (from < 0) return '';
+  let to = from + 1;
+  while (to < lines.length && (!lines[to].trim() || indent(lines[to]) > indent(lines[from]))) to++;
+  if (/^\s*[})]/.test(lines[to] || '')) to++;
+  if (to < n || to - from > 40) return '';
+  return lines.slice(from, to).join('\n').trimEnd();
+}
+const NAMED = /^\s*(?:(?:export|default|static|async|pub|public|private)\s+)*(?:(?:def|function|func|fn|fun)\s+)?([\w$]+)\s*\([^\n]*[{:]\s*$/;
+/**
+ * She names a line of a function to replace, and writes the whole function in its place. Then all of it is meant:
+ * [the function as it is in the file, the new one with the same indentation], or null.
+ */
+function allOfIt(text, old, next) {
+  const fresh = next.replace(/^\n+|\s+$/g, '').split('\n');
+  const name = fresh.length > 1 && NAMED.exec(fresh[0]);
+  const at = text.indexOf(old);
+  if (name && functionAt(fresh.join('\n'), 1) !== fresh.join('\n')) return null; // there is more in it than that function
+  if (!name || /^(?:if|for|while|switch|catch|with|elif)$/.test(name[1]) || at < 0 || text.indexOf(old, at + 1) >= 0) return null;
+  const skipped = /^\s*/.exec(old)[0];
+  const now = functionAt(text, text.slice(0, at + skipped.length).split('\n').length);
+  const was = now && NAMED.exec(now.split('\n')[0]);
+  if (!was || was[1] !== name[1] || old.trim().length >= now.trim().length || !now.includes(old.trim()) || text.split(now).length !== 2) return null;
+  const indent = (l) => /^[ \t]*/.exec(l)[0];
+  const [there, given] = [indent(now), indent(fresh[0])];
+  const size = (list) => Math.min(...list.slice(1).filter((l) => l.trim() && !/^\s*[})]/.test(l)).map((l) => indent(l).length));
+  // Only the first line may stand at the margin while the others are indented as in the file.
+  const placed = !given && there && size(fresh) >= size(now.split('\n'));
+  return [now, fresh.map((l, i) => (!l.trim() ? '' : placed && i ? l : l.startsWith(given) ? there + l.slice(given.length) : l)).join('\n')];
+}
+/**
+ * She writes a long file as only the part she means, such as one class. Returns the one function in it that differs from
+ * the file's, as { old_text, new_text }, or null: then it is not clear what to do with it.
+ */
+function partOf(text, content) {
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const changes = [];
+  for (let i = 0; i < lines.length; i++) {
+    const name = NAMED.exec(lines[i]);
+    const mine = name && !/^(?:if|for|while|switch|catch|with|elif)$/.test(name[1]) && functionAt(lines.join('\n'), i + 1);
+    if (!mine || !mine.startsWith(lines[i])) continue;
+    i += mine.split('\n').length - 1;
+    if (text.includes(mine)) continue; // as it is in the file
+    const there = text.split('\n').map((l, n) => [NAMED.exec(l), n]).filter(([m]) => m && m[1] === name[1]);
+    const now = there.length === 1 && functionAt(text, there[0][1] + 1);
+    if (!now || text.split(now).length !== 2) return null;
+    changes.push({ old_text: now, new_text: mine });
+  }
+  return changes.length === 1 ? changes[0] : null;
+}
+/** How to go on after a small edit that did not work: with all of the function, which she does far better. */
+const whole = (text, line) => { const f = line && functionAt(text, line); return f ? `\nThe function is now:\n${f}\nWrite all of it again, with the correction in it: call edit_file with old_text "${f.split('\n')[0].trim()}" and new_text the whole corrected function, every line of it.` : ''; };
+
 /** `text` with `old` replaced, which must be there once. Where only the spaces around lines differ, the file's own indentation is kept. */
 function replaceOnce(text, old, next) {
   if (!old.trim()) throw new Error('old_text is empty. Copy the lines to change from the file');
   if (old === next) throw new Error('new_text is the same as old_text, so nothing changed');
+  const all = allOfIt(text, old, next);
+  if (all) return text.replace(all[0], () => all[1]);
   const n = text.split(old).length - 1;
   if (n === 1) {
+    old = withRepeated(text, text.indexOf(old), old, next);
+    if (old === next) throw new Error('new_text is what the file already holds there, so nothing changed');
     // Several lines in place of a part of one, whose first line stands after the file's own spaces: the others need those too, unless she wrote them.
     const lead = /(?:^|\n)([ \t]+)$/.exec(text.slice(0, text.indexOf(old)));
     const [head, ...more] = next.split('\n');
@@ -236,8 +348,8 @@ function createWorkspace(root, { room = () => 11000, request = () => '', startMs
   };
   const save = (full, data) => { fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, data); };
   /** Runs a command to its end. */
-  async function finish(command, cwd, seconds, signal, instead = 'start_app') {
-    const child = start(command, cwd);
+  async function finish(command, cwd, seconds, signal, instead = 'start_app', env) {
+    const child = start(command, cwd, env);
     let late = false;
     const timer = setTimeout(() => { late = true; endTree(child); }, seconds * 1000);
     const abort = () => endTree(child);
@@ -248,19 +360,43 @@ function createWorkspace(root, { room = () => 11000, request = () => '', startMs
       return { code, out: child.output };
     } finally { clearTimeout(timer); if (signal) signal.removeEventListener('abort', abort); }
   }
+  const wrong = new Map(); // path -> what is wrong with a file since she changed it
+  /** Refuses a change after which a file that was fine cannot be parsed. Returns what else to tell her about it. */
+  async function look(rel, before, after) {
+    const { broken, names, lost } = await compare(rel, before, after);
+    wrong.delete(rel);
+    if (lost) throw new Error(`nothing was changed, because the line that defines "${lost.name}" would be gone, and line ${lost.line} still uses it. The file is still as it was before.${whole(before, lost.line) || ` Keep the line that defines "${lost.name}".`}`);
+    if (broken && before) {
+      const lines = after.split('\n');
+      const from = Math.max(0, broken.line - 6);
+      throw new Error(`nothing was changed, because ${rel} would then have a syntax error in line ${broken.line}: ${broken.message}\nIt would be, from line ${from + 1}:\n${lines.slice(from, broken.line + 4).join('\n').slice(0, 1200)}\nThe file is still as it was before.${whole(before, broken.line) || ' Try again with old_text and new_text that fit together.'}`);
+    }
+    const what = broken ? `line ${broken.line} has a syntax error: ${broken.message}` : names.length ? `${names.slice(0, 5).map((n) => `"${n.name}" (line ${n.line})`).join(', ')} ${names.length > 1 ? 'are' : 'is'} used but not defined in ${rel}. Define or import ${names.length > 1 ? 'them' : 'it'} there, or add ${names.length > 1 ? 'them' : 'it'} to the parameters of the function that uses ${names.length > 1 ? 'them' : 'it'}` : '';
+    if (!what) return '';
+    wrong.set(rel, what);
+    return `\nBut ${what}. Correct that next.${whole(after, broken ? broken.line : names[0].line)}`;
+  }
   /** Changes a file with `fn`, keeping its kind of line ends. */
-  function change(rel, fn) {
+  async function change(rel, fn) {
     existing(rel);
     const full = writable(rel);
     const text = fs.readFileSync(full, 'utf8');
     const crlf = text.includes('\r\n');
     const plain = crlf ? text.replace(/\r\n/g, '\n') : text;
     let made;
-    try { made = fn(plain); } catch (err) { throw plain.length < 2500 && !isSecret(full) ? new Error(`${err.message}. ${rel} is:\n${plain}`) : err; } // saves her reading it again
+    try { made = fn(plain); } catch (err) { 
+      if (isSecret(full)) throw err;
+      const place = err.wanted && plain.indexOf(err.wanted);
+      const lines = plain.length < 2500 ? `${rel} is:\n${plain}` : (place >= 0 && whole(plain, plain.slice(0, place).split('\n').length).trim()) || nearest(plain, err.wanted || ''); // saves her reading it again
+      throw lines ? new Error(`${err.message}. ${lines}`) : err;
+    }
+    const note = isSecret(full) ? '' : await look(rel, plain, made);
     fs.writeFileSync(full, crlf ? made.replace(/\n/g, '\r\n') : made);
-    return isSecret(full) ? `Edited ${rel}` : `Edited ${rel}, ${changed(plain, made)}`;
+    return isSecret(full) ? `Edited ${rel}` : `Edited ${rel}, ${changed(plain, made)}${note}`;
   }
-  const outcome = (code, out) => ({ text: `exit code ${code}${out ? `\n${out}` : ''}`, error: code !== 0 });
+  const NO_MAIN = /\bCS5001\b|undefined reference to [`'"]?(?:main|WinMain)|LNK1561|LNK2019[^\n]*\bmain\b|undefined symbol: main|\bE0601\b|is not a main package|function main is undeclared|does not contain a main method|main method not found|no main method/i;
+  const PAGE = 'This is a web page: the user opens it in a browser, so there is nothing to run or start, and no server to make. Say in one sentence what you did.';
+  const outcome = (code, out) => (code !== 0 && NO_MAIN.test(out) ? { text: 'This file only defines things and has no main function, so there is nothing to run. That is not a mistake: do not add one unless the user asks for it.', error: false } : { text: `exit code ${code}${out ? `\n${out}` : ''}`, error: code !== 0 });
   /** Starts something that keeps running, under the name `key`. */
   async function keep(key, command) {
     if (apps.has(key)) endTree(apps.get(key)); // starting it again replaces the old one
@@ -327,7 +463,7 @@ function createWorkspace(root, { room = () => 11000, request = () => '', startMs
       const part = text.slice(0, room());
       return text.length > room() ? `${part}\n(the rest is not shown: go on with from_line ${part.split('\n').length})` : text || '(empty file)';
     },
-    write_file({ path: rel, content }) {
+    async write_file({ path: rel, content }) {
       const full = writable(rel);
       const before = fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : '';
       const size = before.length;
@@ -341,10 +477,11 @@ function createWorkspace(root, { room = () => 11000, request = () => '', startMs
         const fresh = [...packages(content)].find((p) => !had.has(p) && !request().toLowerCase().includes(p.toLowerCase()) && !listed.includes(`"${p}"`) && !fs.existsSync(path.join(root, 'node_modules', p)));
         if (fresh) throw new Error(`nothing was written, because this project does not have the package ${fresh}. The file works without it: whatever it needs is passed in or defined already. Write it again with only the change that was asked for. It is now:\n${before.slice(0, SHORT)}`);
       }
+      const note = isSecret(full) ? '' : await look(rel, before.replace(/\r\n/g, '\n') || null, content.replace(/\r\n/g, '\n'));
       save(full, before.includes('\r\n') ? content.replace(/\r?\n/g, '\r\n') : content);
-      return `Wrote ${rel}`;
+      return `Wrote ${rel}${note}`;
     },
-    edit_file({ path: rel, old_text: old, new_text: next }) { return change(rel, (text) => replaceOnce(text, old, next)); },
+    edit_file({ path: rel, old_text: old, new_text: next }) { return change(rel, (text) => { try { return replaceOnce(text, old, next); } catch (err) { err.wanted = old; throw err; } }); },
     replace_all({ path: rel, old_text: old, new_text: next }) {
       return change(rel, (text) => {
         if (!old.trim() || old === next) throw new Error('old_text is empty or the same as new_text');
@@ -415,14 +552,13 @@ function createWorkspace(root, { room = () => 11000, request = () => '', startMs
       const ext = path.extname(file).toLowerCase();
       const direct = commandFor(file);
       if (direct) { const r = await finish(direct, root, SLOW.has(ext) ? 60 : 20, signal); return outcome(r.code, tidy(r.out)); }
-      if (!COMPILED[ext]) throw new Error(/^\.(html?|css)$/.test(ext) ? 'web pages open in a browser, so there is nothing to run' : `I don't know how to run ${ext || 'this kind of'} files`);
-      const [language, ...compilers] = COMPILED[ext];
-      const compiler = compilers.map((c) => which(c)).find(Boolean);
-      if (!compiler) throw new Error(`${language} is not installed on this computer, so the file was not run`);
+      if (/^\.(html?|css)$/.test(ext)) return PAGE;
+      const made = await compilerFor(file);
+      if (!made) throw new Error(`I don't know how to run ${ext || 'this kind of'} files`);
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vixrun-'));
       try {
         const program = path.join(dir, 'program.exe');
-        let r = await finish([compiler, file, '-o', program], root, 60, signal);
+        let r = await finish([made.bin, ...made.args(program)], root, 60, signal, undefined, made.env);
         if (r.code === 0) r = await finish([program], root, 20, signal);
         return outcome(r.code, tidy(r.out));
       } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
@@ -430,7 +566,7 @@ function createWorkspace(root, { room = () => 11000, request = () => '', startMs
     async start_app({ path: rel }) {
       const file = existing(rel);
       const command = commandFor(file);
-      if (!command) throw new Error(`I can't start ${path.extname(file) || 'this kind of'} files`);
+      if (!command) { if (/\.html?$/i.test(file)) return PAGE; throw new Error(`I can't start ${path.extname(file) || 'this kind of'} files`); };
       return keep(file, command);
     },
     async check_url({ url }, signal) {
@@ -462,9 +598,20 @@ function createWorkspace(root, { room = () => 11000, request = () => '', startMs
   return {
     root,
     running: () => running().length,
+    /** The call as it will be carried out, before the user is asked: a part of a long file becomes an edit of that part. */
+    prepare(call) {
+      try {
+        if (call.name !== 'write_file' || typeof call.input.content !== 'string') return call;
+        const before = fs.readFileSync(existing(call.input.path), 'utf8').replace(/\r\n/g, '\n');
+        const part = before.length > room() && call.input.content.length < before.length / 2 && partOf(before, call.input.content);
+        return part ? { name: 'edit_file', input: { path: call.input.path, ...part } } : call;
+      } catch { return call; } // carrying it out says what is wrong
+    },
+    /** What is still wrong with the files she changed, a line for each. */
+    wrong: () => [...wrong].filter(([rel]) => { try { existing(rel); return true; } catch { return false; } }).map(([rel, what]) => `In ${rel}, ${what}.`),
     stop: () => act.stop_app(),
     /** A new question of the user: she may look things up again. */
-    begin() { lookups = 0; for (const u of web.urlsIn(request())) pages.add(u); },
+    begin() { lookups = 0; wrong.clear(); for (const u of web.urlsIn(request())) pages.add(u); },
     /** { text, error }. Never throws for what the model wrote. */
     async execute(name, input, signal) {
       if (!Object.hasOwn(TOOLS, name)) return { text: `Error: unknown tool ${name}`, error: true };
@@ -479,4 +626,4 @@ function createWorkspace(root, { room = () => 11000, request = () => '', startMs
   };
 }
 
-module.exports = { createWorkspace, replaceOnce, realLines, nameFits, SHORT, HOW, TOOLS, EDITS, RUNS, NEEDS_APPROVAL, WEB };
+module.exports = { createWorkspace, partOf, changed, LEFT_OUT, SOUNDS, replaceOnce, nearest, functionAt, realLines, nameFits, SHORT, HOW, TOOLS, EDITS, RUNS, NEEDS_APPROVAL, WEB };

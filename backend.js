@@ -74,7 +74,7 @@ async function runHttp(template, data, timeoutMs, signal) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const r = await fetch(url, { signal: controller.signal, redirect: 'manual' });
-    return { code: r.status, stdout: (await r.text()).slice(0, 65536), stderr: '', timedOut: false };
+    return { code: r.status < 500 ? 0 : r.status, stdout: (await r.text()).slice(0, 65536), stderr: '', timedOut: false };
   } catch (e) {
     return { code: null, stdout: '', stderr: String((e && e.message) || e), timedOut: controller.signal.aborted };
   } finally {
@@ -572,7 +572,7 @@ function createBackend({ send, ui, getSettings, features, outside, vix = null, s
     const hostPeer = handle.live.connect((msg) => send('collab-live', msg), { host: true });
     collabSession = { handle, hostPeer, root: open.root, port };
     send('collab-live', { type: 'started' });
-    return { port, token: handle.token, askToken: handle.askToken, readOnly: handle.readOnly };
+    return { port, token: handle.token, askToken: handle.askToken, readOnly: handle.readOnly, secrets: handle.secrets };
   });
   on('collab-set-readonly', (readOnly) => { if (collabSession) collabSession.handle.setReadOnly(readOnly); });
   on('collab-guest', (id, allow) => { if (collabSession) collabSession.handle.decide(String(id), allow === true); });

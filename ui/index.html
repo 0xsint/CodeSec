@@ -17,6 +17,7 @@
         <button role="menuitem" id="folder">Open folder…</button>
         <button role="menuitem" id="file">Open file…</button>
         <button role="menuitem" id="ssh-folder" title="A folder on an SSH server, in a container or WSL, in Google Drive or on a Windows share">Open remote folder…</button>
+        <button role="menuitem" id="join-open" title="Open a project that somebody shares from their CodeSec">Join shared project…</button>
         <button role="menuitem" id="new-window">New window</button>
         <hr>
         <button role="menuitem" id="export" disabled>Export security report…</button>
@@ -145,6 +146,12 @@
           <span class="spacer"></span>
           <button id="vix-hide" title="Hide Vix. Show her again in Settings or with the command palette">hide Vix</button>
         </div>
+        <div class="win-bar" id="vix-model-bar" hidden>
+          <label for="vix-model">model</label>
+          <select id="vix-model" title="The model behind Vix. It runs in Ollama, on this computer"></select>
+          <button id="vix-model-find" title="Search Ollama and Hugging Face for another model">find more</button>
+          <button id="vix-teach" title="Your own examples and rules, which she gets with the questions they fit">teach her</button>
+        </div>
         <div class="win-bar" id="vix-get-bar" hidden>
           <button id="vix-get">get Vix</button>
           <button id="vix-get-stop" hidden>cancel</button>
@@ -236,6 +243,7 @@
       <div class="win-bar">
         <label>file <select id="chat-file"><option value="">(whole project)</option></select></label>
         <label>model <select id="model"></select></label>
+        <button id="model-remove" title="Deletes the chosen model from this computer" hidden>remove model</button>
         <label title="Let the model search the web and read public pages"><input type="checkbox" id="chat-web"> web access</label>
       </div>
       <div class="win-bar">
@@ -246,6 +254,12 @@
         <label>training <textarea id="training-text" rows="3" placeholder="Type training examples here — blank line between entries. Given to the on-device model with matching questions."></textarea></label>
         <button id="training-save">save</button><span id="training-save-status"></span>
       </div>
+      <form class="win-bar" id="own-model" hidden>
+        <label for="own-model-name">get a model</label>
+        <input id="own-model-name" autocomplete="off" spellcheck="false" placeholder="llama3.2:3b, hf.co/user/model-GGUF, or a link" title="A name or link from ollama.com or Hugging Face (GGUF models). It is downloaded with Ollama and runs on this computer.">
+        <button id="own-model-get">download</button>
+        <button type="button" id="own-model-search">search Ollama and Hugging Face</button>
+      </form>
       <div class="win-bar" id="model-bar" hidden>
         <button id="model-get">download the CodeSec model (about 3.4 GB)</button>
         <button id="model-cancel" hidden>cancel</button>
@@ -420,6 +434,74 @@
 
   <div id="join-asks" role="alert"></div>
 
+  <dialog id="join" aria-labelledby="join-title">
+    <form id="join-form">
+      <h2 id="join-title">Join a shared project</h2>
+      <p id="join-from"></p>
+      <div id="join-fields">
+        <label for="join-link">link</label><input id="join-link" spellcheck="false" autocomplete="off" placeholder="https://…/?token=…">
+        <label for="join-name">your name</label><input id="join-name" maxlength="40" autocomplete="off" placeholder="the host sees it">
+      </div>
+      <p>CodeSec copies the project's files to this computer and keeps both sides the same while you are in it. Only join people you trust, and look at their code before you run it.</p>
+      <p id="join-state" role="status"></p>
+      <div class="win-bar"><button id="join-go">join</button><button type="button" id="join-no">cancel</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="teach" aria-labelledby="teach-title">
+    <h2 id="teach-title">Teach Vix</h2>
+    <p>Write how you want things done: rules, facts about your projects, examples of code. Leave an empty line between two entries. With each question she gets the entries that fit it, and always those that start with "Always" or "Never". The chat and generate tabs use them too. They stay on this computer.</p>
+    <textarea id="teach-text" rows="10" aria-label="What Vix should know" placeholder="Database queries always go through db.safe(sql, params).&#10;&#10;Our tests use node:test, and are called something.test.js."></textarea>
+    <p id="teach-info" role="status"></p>
+    <div class="win-bar"><button id="teach-save">save</button><button id="teach-folder" title="Files with examples: .jsonl, .json, .csv, .txt or .md">add files</button><button id="teach-datasets" title="Search Hugging Face for examples others made, and import them">find datasets</button><button id="teach-close">close</button></div>
+  </dialog>
+
+  <dialog id="datasets" aria-labelledby="datasets-title">
+    <h2 id="datasets-title">Datasets for Vix</h2>
+    <p>Import examples from Hugging Face, GitHub or Kaggle. You can also ask Vix to find some. With each question Vix gets the few that fit it, after your own rules and examples; the chat and generate tabs use them too. They are not trained into the model. Other people wrote them, so look at a dataset's page, and its licence, first.</p>
+    <form id="datasets-form" class="win-bar">
+      <select id="datasets-from" aria-label="Where to search"><option value="hf">Hugging Face</option><option value="github">GitHub</option><option value="kaggle">Kaggle</option></select>
+      <input id="datasets-text" spellcheck="false" autocomplete="off" aria-label="Search, or a dataset's name or link" placeholder="topic, name or link">
+      <button id="datasets-search">search</button>
+      <select id="datasets-rows" aria-label="How many rows to import"><option value="500">500 rows</option><option value="1000" selected>1,000 rows</option><option value="5000">5,000 rows</option></select>
+      <button type="button" id="datasets-page" title="Opens the site in your browser">open site</button>
+    </form>
+    <form id="datasets-inside" class="win-bar" hidden>
+      <button type="button" id="datasets-back">back</button>
+      <strong id="datasets-inside-name"></strong>
+      <select id="datasets-part" aria-label="Part of the dataset" hidden></select>
+      <input id="datasets-inside-text" spellcheck="false" autocomplete="off" aria-label="Search inside this dataset" placeholder="search inside it">
+      <button>search inside</button>
+      <button type="button" id="datasets-inside-import">import</button>
+    </form>
+    <p id="datasets-state" role="status"></p>
+    <div id="datasets-list"></div>
+    <div id="datasets-mine"></div>
+    <div class="win-bar"><button type="button" id="datasets-cancel" hidden>cancel download</button><button type="button" id="datasets-close">close</button></div>
+  </dialog>
+
+  <dialog id="models" aria-labelledby="models-title">
+    <h2 id="models-title">Get a model</h2>
+    <p id="models-hint">Vix keeps her instructions and tools with any model, but was tried out with her own. Choose one that is made for code or instructions; below about 7 billion parameters, most cannot use her tools well.</p>
+    <form id="models-form" class="win-bar">
+      <select id="models-from" aria-label="Where to search"><option value="ollama">Ollama</option><option value="hf">Hugging Face</option></select>
+      <input id="models-text" spellcheck="false" autocomplete="off" aria-label="Search, or a model's name or link" placeholder="coder, or a name or link such as llama3.2:3b">
+      <button id="models-search">search</button>
+      <button type="button" id="models-page" title="Opens the site in your browser">open site</button>
+    </form>
+    <p id="models-state" role="status"></p>
+    <div id="models-list"></div>
+    <details>
+      <summary>Hugging Face token</summary>
+      <form id="hf-token-form" class="win-bar">
+        <input type="password" id="hf-token" autocomplete="off" aria-label="Hugging Face token" placeholder="hf_…">
+        <button>save</button><button type="button" id="hf-token-remove" hidden>remove</button>
+      </form>
+      <p id="hf-token-info" role="status"></p>
+    </details>
+    <div class="win-bar"><button type="button" id="models-close">close</button></div>
+  </dialog>
+
   <!-- These libraries before Monaco's loader, whose global define() would otherwise swallow them -->
   <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
@@ -431,7 +513,10 @@
   <script src="live-ot.js"></script>
   <script src="live-cursors.js"></script>
   <script src="app.js"></script>
+  <script src="join.js"></script>
   <script src="vix.js"></script>
+  <script src="models.js"></script>
+  <script src="datasets.js"></script>
   <script src="vixcode.js"></script>
   <script src="terminals.js"></script>
   <script src="extensions.js"></script>

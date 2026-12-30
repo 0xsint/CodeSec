@@ -4,13 +4,16 @@ CodeSec finds vulnerable code in a project, explains the risk and offers fixes. 
 
 ## Features
 
-- **Security scanner**: 44 rules for PHP, JavaScript and TypeScript, Python, C and C++, and config files. Each finding says what is wrong, how it is exploited and what to write instead.
+- **Security scanner**: 108 rules for PHP, JavaScript and TypeScript, Python, C and C++, and config files. Each finding says what is wrong, how it is exploited and what to write instead.
 - **More checks**: known vulnerabilities in dependencies, a project map of routes and inputs, fuzzing, and reports in Markdown or SARIF.
 - **VS Code's editor**: extensions from Open VSX, code completion, debugging, terminals and Git.
 - **Remote projects**: folders over SSH, in containers and in WSL.
-- **Working together**: share a project by link, edit it together in a browser, and approve each person who joins. Friends can also join from Discord.
+- **Working together**: share a project by link, edit it together in a browser, and approve each person who joins. Friends can also join from Discord. Those who have CodeSec can click "Open in CodeSec" to open the shared project in their own full editor.
 - **On-device AI**: chat, code generation, suggestions while typing, coding tasks, and Vix, an assistant who asks before she changes or runs anything. All of it runs in [Ollama](https://ollama.com).
 - **Claude (optional)**: Claude Code in a terminal, or a panel that uses your own API key.
+- **Usage meters** (C# version): the Claude Code and Codex chats show how much of your plan's limits is used and when they reset, and the Claude chat what your API key costs, estimated. The numbers come from the programs themselves.
+- **Slash commands** (C# version): a / lists what each chat can do. For Claude Code these are its own commands, with yours and your skills; for Codex also its skills.
+- **Claude Code and Codex on a server** (C# version): for a project opened over SSH, both run there, with the sign-in they have there.
 - **VixCode account (optional)**: upload a project, without the files you exclude, and download it on another computer.
 
 All AI is off until you turn it on in the settings.

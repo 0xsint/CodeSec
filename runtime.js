@@ -9,7 +9,12 @@
 // no breakpoints).
 
 const path = require('path');
+const { pathToFileURL } = require('url');
 const cp = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const { compiler, SOURCE } = require('./msvc');
+const { which } = require('./lint-tools');
 const WebSocketClient = globalThis.WebSocket || require('./ws-client'); // Node.js has its own since version 22
 
 const RUNNERS = {
@@ -25,7 +30,7 @@ function languageOf(file) {
   if (['.js', '.mjs', '.cjs'].includes(ext)) return 'javascript';
   if (ext === '.py') return 'python';
   if (ext === '.php' || ext === '.phtml' || ext === '.inc') return 'php';
-  if (['.c', '.h'].includes(ext)) return 'c';
+  if (SOURCE.test(file)) return 'c';
   return null;
 }
 
@@ -34,17 +39,44 @@ function debuggable(file) {
   return languageOf(file) === 'javascript';
 }
 
+/** Makes a program from a C or C++ file, outside of the project, and runs it in the folder of the file. */
+function runCompiled(file, { onLine = () => {}, onExit = () => {} }) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'codesec-run-'));
+  const exe = path.join(tmp, process.platform === 'win32' ? 'program.exe' : 'program');
+  let child = null;
+  let stopped = false;
+  let over = false;
+  const end = (code, error) => {
+    if (over) return;
+    over = true;
+    fs.rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
+    onExit(code, error);
+  };
+  const start = (bin, args, env, done) => {
+    if (stopped) { end(null, null); return; }
+    child = cp.spawn(bin, args, { cwd: path.dirname(file), env, windowsHide: true });
+    for (const stream of ['stdout', 'stderr']) {
+      let rest = '';
+      child[stream].setEncoding('utf8').on('data', (d) => { const lines = (rest + d).split(/\r?\n/); rest = lines.pop(); lines.forEach((l) => onLine(l, stream)); }).on('end', () => { if (rest) onLine(rest, stream); });
+    }
+    child.on('error', (e) => end(null, String(e.message || e)));
+    child.on('close', done);
+  };
+  compiler(file, which).then((c) => {
+    if (!c) { end(null, 'No C++ compiler was found. Install Visual Studio with "Desktop development with C++", or g++ or clang.'); return; }
+    start(c.bin, c.args(exe), c.env, (code) => (code === 0 && !stopped ? start(exe, [], undefined, (n) => end(n, null)) : end(code, null)));
+  }).catch((e) => end(null, e.message));
+  return { kill() { stopped = true; if (child) child.kill(); } };
+}
+
 /** Spawns `file`, streaming stdout/stderr lines to `onLine` and resolving with the exit code. No debugging. */
 function run(file, { onLine, onExit } = {}) {
   const lang = languageOf(file);
   const dir = path.dirname(file);
   const base = path.basename(file);
   let child;
-  if (lang === 'c') {
-    child = process.platform === 'win32'
-      ? cp.spawn('cmd.exe', ['/c', `gcc "${base}" -o a.exe && a.exe`], { cwd: dir, windowsHide: true })
-      : cp.spawn('/bin/sh', ['-c', 'gcc "./$1" -o ./a.out && exec ./a.out', 'sh', base], { cwd: dir });
-  } else if (lang && RUNNERS[lang]) {
+  if (lang === 'c') return runCompiled(file, { onLine, onExit });
+  if (lang && RUNNERS[lang]) {
     const [cmd, args] = RUNNERS[lang](base);
     child = cp.spawn(cmd, args, { cwd: dir, windowsHide: true });
   } else {
@@ -74,25 +106,17 @@ async function debug(file, breakpoints, events = {}) {
   let bpIds = [];
   let stopped = false;
   let passedEntry = false;
-  let idleTimer = null;
 
   /**
-   * Node keeps a debuggee alive for as long as an Inspector client stays
-   * connected - even after the script's own work is done - so there is no
-   * "the program finished" event to wait for while debugging. Instead, once
-   * nothing happens for a bit after a resume/step (no new pause, no output),
-   * the session detaches (closing the WebSocket, which Node treats the same
-   * as a debugger disconnecting) so the process is free to exit normally and
-   * its real exit code is reported. Any new activity cancels this.
+   * Node keeps a debuggee alive for as long as an Inspector client stays connected, even after
+   * the script's own work is done. It says so on stderr, and then this lets go of it, so that it
+   * can end and its real exit code is reported.
    */
-  function resetIdleTimer() {
-    if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = null;
-  }
-  function armIdleTimer() {
-    resetIdleTimer();
-    idleTimer = setTimeout(() => { try { ws.close(); } catch { /* ignore */ } }, 2500);
-  }
+  let told = '';
+  child.stderr.on('data', (d) => {
+    told = (told + d).slice(-400);
+    if (ws && told.includes('Waiting for the debugger to disconnect')) { try { ws.close(); } catch { /* ignore */ } }
+  });
 
   const send = (method, params = {}) => new Promise((resolve, reject) => {
     if (!ws || ws.readyState !== 1) return reject(new Error('debugger is not connected'));
@@ -101,11 +125,8 @@ async function debug(file, breakpoints, events = {}) {
     ws.send(JSON.stringify({ id, method, params }));
   });
 
-  /** file:// URL Node's inspector reports for a local path, e.g. file:///C:/a/b.js. */
-  function fileUrl() {
-    const p = file.replace(/\\/g, '/');
-    return `file://${p.startsWith('/') ? '' : '/'}${p}`;
-  }
+  /** file:// URL Node's inspector reports for a local path, e.g. file:///C:/a%20b.js. */
+  const fileUrl = () => pathToFileURL(file).href;
 
   /**
    * Breakpoints are set *by URL*, before the target script has even been parsed:
@@ -160,7 +181,6 @@ async function debug(file, breakpoints, events = {}) {
       // (resumed) here rather than surfaced as a real pause.
       if (!passedEntry) { passedEntry = true; send('Debugger.resume').catch(() => {}); return; }
       const top = msg.params.callFrames[0];
-      resetIdleTimer();
       events.onPaused && events.onPaused({
         line: top.location.lineNumber, callFrameId: top.callFrameId,
         frames: msg.params.callFrames.slice(0, 20).map((f) => ({ name: f.functionName || '(anonymous)', line: f.location.lineNumber })),
@@ -177,15 +197,14 @@ async function debug(file, breakpoints, events = {}) {
   await setBreakpoints([...breakpoints]);
 
   child.stdout.on('data', (d) => {
-    armIdleTimer(); // still producing output: give it more time before detaching
     String(d).split(/\r?\n/).forEach((l) => l && events.onConsole && events.onConsole(l));
   });
-  child.on('exit', (code) => { resetIdleTimer(); if (!stopped) events.onExited && events.onExited(code); });
+  child.on('exit', (code) => { if (!stopped) events.onExited && events.onExited(code); });
 
   // The one call that actually starts a process launched with --inspect-brk.
   await send('Runtime.runIfWaitingForDebugger').catch(() => {});
 
-  const resumeLike = (method) => () => { const p = send(method); armIdleTimer(); return p; };
+  const resumeLike = (method) => () => send(method);
   return {
     setBreakpoints,
     resume: resumeLike('Debugger.resume'),
@@ -193,7 +212,6 @@ async function debug(file, breakpoints, events = {}) {
     stepInto: resumeLike('Debugger.stepInto'),
     stepOut: resumeLike('Debugger.stepOut'),
     evaluate: async (expression, callFrameId) => {
-      resetIdleTimer(); // mid-evaluation is not idle, even while paused
       try {
         const r = callFrameId
           ? await send('Debugger.evaluateOnCallFrame', { callFrameId, expression, generatePreview: true })
@@ -203,7 +221,7 @@ async function debug(file, breakpoints, events = {}) {
         return v.value !== undefined ? JSON.stringify(v.value) : v.description || v.type;
       } catch (e) { return `Error: ${e.message}`; }
     },
-    stop: () => { stopped = true; resetIdleTimer(); try { ws.close(); } catch { /* ignore */ } try { child.kill(); } catch { /* ignore */ } },
+    stop: () => { stopped = true; try { ws.close(); } catch { /* ignore */ } try { child.kill(); } catch { /* ignore */ } },
   };
 }
 

@@ -36,8 +36,9 @@ function knowledgeFor(ids) {
     const r = byId.get(id);
     const parts = [`### ${r.id} — ${r.title} (CWE-${r.cwe}, ${r.severity})`];
     if (r.why) parts.push(`Why it is a risk: ${r.why}`);
-    if (r.advice) parts.push(`How to fix: ${r.advice}`);
-    if (EXPLOITS[id]) parts.push(`How it is exploited: ${EXPLOITS[id]}`);
+    if (r.fix) parts.push(`How to fix: ${r.fix}`);
+    const exploit = EXPLOITS[id] || (byId.get(id) || {}).exploit;
+    if (exploit) parts.push(`How it is exploited: ${exploit}`);
     out.push(parts.join('\n'));
   }
   return out.join('\n\n');

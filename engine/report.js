@@ -69,6 +69,9 @@ function toSarif(results) {
   }, null, 2);
 }
 
+/** Rules for several languages have examples in more than the first one. */
+const langOf = (code, usual) => (usual !== 'php' || /^<\?|^-----/.test(code) ? usual : /;\s*$|^const /m.test(code) ? 'js' : 'python');
+
 function explainRule(id) {
   const r = RULES.find((x) => x.id === id);
   if (!r) return `Unknown rule ${id}`;
@@ -77,13 +80,14 @@ function explainRule(id) {
   return [
     `# ${r.title}`, '', `**${r.id}** | ${r.severity} | [CWE-${r.cwe}](${cweUrl(r.cwe)})`, '',
     '## Why it matters', '', r.why[0].toUpperCase() + r.why.slice(1), '',
-    '## How it could be exploited', '', EXPLOITS[r.id] || '_No exploitation notes for this rule yet._', '',
+    '## How it could be exploited', '', r.exploit || EXPLOITS[r.id] || '_No exploitation notes for this rule yet._', '',
     '## How to fix it', '', r.fix, '',
     '## Vulnerable', '', fence + lang, r.bad, fence, '',
-    '## Proof of concept (Python)', '',
-    'Run this only against software you own or are authorized to test. It shows how the weakness above would be reached, against a local placeholder target.', '',
-    fence + 'python', POCS[r.id] || '# No proof of concept for this rule.', fence, '',
+    ...(POCS[r.id] ? ['## Proof of concept (Python)', '',
+      'Run this only against software you own or are authorized to test. It shows how the weakness above would be reached, against a local placeholder target.', '',
+      fence + 'python', POCS[r.id], fence, ''] : []),
     '## Safer', '', fence + lang, r.good, fence, '',
+    ...r.more.flatMap((x, i) => [`## Example ${i + 2}`, '', 'Vulnerable:', '', fence + langOf(x.bad, lang), x.bad, fence, '', 'Safer:', '', fence + langOf(x.good, lang), x.good, fence, '']),
     '## False alarm?', '',
     `Put \`codeprotection-ignore-next-line ${r.id}\` in a comment above the line, or add \`${r.id}\` to the \`codeprotection.disabledRules\` setting.`, '',
   ].join('\n');

@@ -203,9 +203,9 @@ function harnessScript(finding, ctx, cases, opts = {}) {
     lines.push(`    target = ${JSON.stringify(url)}.replace("{}", urllib.parse.quote(data))`);
     lines.push('    try:');
     lines.push(`        r = urllib.request.urlopen(target, timeout=${timeout})`);
-    lines.push('        return (r.getcode(), r.read(), b"")');
+    lines.push('        return (0, r.read(), b"")');
     lines.push('    except urllib.error.HTTPError as e:');
-    lines.push('        return (e.code, e.read(), b"")');
+    lines.push('        return (e.code if e.code >= 500 else 0, e.read(), b"")');
     lines.push('    except Exception as e:');
     lines.push('        return (None, b"", str(e).encode())');
   } else if (delivery === 'arg') {

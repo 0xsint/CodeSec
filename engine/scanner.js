@@ -11,7 +11,7 @@ const EXTENSIONS = {
   js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript',
   ts: 'javascript', mts: 'javascript', cts: 'javascript', tsx: 'javascript',
   py: 'python', pyw: 'python',
-  c: 'c', h: 'c', cc: 'c', cpp: 'c', cxx: 'c', hh: 'c', hpp: 'c', hxx: 'c',
+  c: 'c', h: 'c', cc: 'c', cpp: 'c', cxx: 'c', hh: 'c', hpp: 'c', hxx: 'c', 'c++': 'c', inl: 'c', ipp: 'c', tpp: 'c', ixx: 'c', cppm: 'c', ino: 'c',
   json: 'config', yml: 'config', yaml: 'config', ini: 'config', toml: 'config', properties: 'config',
 };
 const LANGUAGE_IDS = {

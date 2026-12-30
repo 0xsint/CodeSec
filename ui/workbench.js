@@ -271,6 +271,7 @@ async function listExtensions(open = $('vs-list').hidden) {
     const row = el('label', 'ext-row');
     const box = el('input'); box.type = 'checkbox'; box.value = e.id;
     row.append(box, el('span', 'ext-name', e.name), el('span', 'ext-what', e.id));
+    if (e.convertible) row.append(convertButton(e, $('vs-status')));
     return row;
   }) : [el('p', 'empty', 'No VS Code extensions were found on this computer.')]));
   $('vs-list').hidden = false;

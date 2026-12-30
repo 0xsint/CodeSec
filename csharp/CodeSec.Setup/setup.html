@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CodeSec Setup</title>
+<style>
+  /* The look of CodeSec's own window (../CodeSec.App/look). */
+  @font-face { font-family: "Cinzel Decorative"; font-weight: 700; src: url(cinzel-decorative-700.woff2) format("woff2"); }
+  @font-face { font-family: "Quicksand"; font-weight: 500 700; src: url(quicksand.woff2) format("woff2"); }
+  :root {
+    color-scheme: dark;
+    --bg: #07060e; --deep: #0a0812; --raised: #13111c; --raised-hover: #1f1b2e; --line: #2c283d; --edge: #453e5e;
+    --text: #eeeaff; --strong: #ffffff; --muted: #aaa4c0; --accent: #b95cff; --red: #ff5d7e; --green: #74e08a;
+    --alert-bg: #34152a; --alert-line: #6e2b50; --alert-text: #ffb4c6;
+    --mark: linear-gradient(100deg, #b44dff, #ff5fa8 45%, #6f8bff);
+    --main: linear-gradient(135deg, #9a35ea, #6a4df5); --glow: 0 0 40px rgb(180 77 255 / .4);
+    --sky: radial-gradient(60vmax 60vmax at 90% -10%, rgb(61 99 255 / .3), transparent 60%), radial-gradient(55vmax 55vmax at -15% 35%, rgb(180 77 255 / .22), transparent 60%), radial-gradient(45vmax 45vmax at 60% 115%, rgb(255 95 168 / .14), transparent 60%);
+    --display: "Cinzel Decorative", "Times New Roman", serif;
+    --code: "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; grid-template: 100% / 330px minmax(0, 1fr); background: var(--sky), var(--bg); color: var(--text); font: 500 14px/1.45 "Quicksand", "Segoe UI", sans-serif; user-select: none; overflow: hidden; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Left: what CodeSec does, on a small piece of code */
+  aside { position: relative; background: rgb(10 8 18 / .55); border-right: 1px solid var(--line); padding: 34px 0 0; overflow: hidden; display: flex; flex-direction: column; }
+  aside svg { width: 74px; margin: 0 0 14px 30px; }
+  aside h1 { margin: 0 30px; width: fit-content; font: 700 32px/1.25 var(--display); background: var(--mark); background-clip: text; -webkit-background-clip: text; color: transparent; }
+  aside p { margin: 4px 30px 26px; color: var(--muted); }
+  .code { position: relative; flex: 1; font: 12px/23px var(--code); white-space: pre; padding: 10px 0; border-top: 1px solid var(--line); overflow: hidden; }
+  .code div { padding: 0 16px 0 0; color: #aaa4c0; }
+  .code div i { display: inline-block; width: 40px; padding-right: 12px; text-align: right; font-style: normal; color: #5b5478; }
+  .code b { font-weight: 400; color: #8fa5ff; } .code u { text-decoration: none; color: #ffb27a; }
+  .sweep { position: absolute; left: 0; right: 0; top: 0; height: 46px; background: linear-gradient(transparent, #b44dff2e); border-bottom: 1px solid #ff5fa8aa; transform: translateY(-50px); animation: sweep 5.5s 0.6s cubic-bezier(.4, 0, .5, 1) both; pointer-events: none; }
+  .bad { animation: bad .3s 2.65s both; }
+  .tag { height: 23px; padding-left: 40px !important; color: var(--red) !important; opacity: 0; animation: tag .35s 2.75s both; }
+  @keyframes sweep { to { transform: translateY(420px); opacity: .0; } }
+  @keyframes bad { to { background: #ff5d7e22; box-shadow: inset 3px 0 var(--red); color: var(--text); } }
+  @keyframes tag { from { transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+  #files { display: none; } .busy #sample { display: none; } .busy #files { display: block; }
+  #files div { padding: 0 16px 0 30px; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+  #files div:last-child { color: var(--accent); }
+
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 34px 34px 22px; }
+  h2 { margin: 0 0 4px; font: 700 21px/1.3 var(--display); color: var(--strong); }
+  .lead { margin: 0 0 18px; color: var(--muted); }
+  section { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 8px; margin: 0 -8px; display: none; flex-direction: column; } section.on { display: flex; }
+  h3 { margin: 16px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .folder { display: flex; gap: 8px; }
+  .folder input { flex: 1; min-width: 0; height: 34px; padding: 0 11px; border: 1px solid var(--edge); border-radius: 8px; background: var(--deep); font: 12.5px var(--code); user-select: text; }
+  .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; }
+  label { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 6px 8px; margin: 0 -8px; border-radius: 7px; cursor: pointer; }
+  label:hover { background: var(--raised); }
+  label.off { opacity: .45; pointer-events: none; }
+  small, #remove-folder, #removed-note { overflow-wrap: anywhere; } label small { grid-column: 2; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  input[type=checkbox] { appearance: none; width: 17px; height: 17px; margin: 2px 0 0; border: 1.5px solid #5b5478; border-radius: 5px; background: var(--deep); cursor: pointer; }
+  input[type=checkbox]:checked { border-color: #9a35ea; background: #9a35ea url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.4 5.8 10 11 4.4' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  footer { display: flex; align-items: center; gap: 10px; padding: 16px 0 4px; margin-top: auto; position: sticky; bottom: 0; }
+  footer span { flex: 1; color: var(--muted); font-size: 12.5px; }
+  button { height: 36px; padding: 0 18px; border: 1px solid var(--edge); border-radius: 999px; font-weight: 600; background: var(--raised); cursor: pointer; }
+  button:hover { background: var(--raised-hover); }
+  button.go { border: 0; background: var(--main); color: #fff; font-weight: 700; padding: 0 26px; box-shadow: var(--glow); } button.go:hover { background: linear-gradient(135deg, #a23fee, #7355f8); }
+  button.gone { border: 0; background: var(--red); color: #2b0510; font-weight: 700; padding: 0 24px; } button.gone:hover { background: #ff7d97; }
+  .problem { display: none; margin: 14px 0 0; padding: 10px 13px; border: 1px solid var(--alert-line); border-radius: 14px; background: var(--alert-bg); color: var(--alert-text); user-select: text; } .problem.on { display: block; }
+  .meter { margin-top: auto; } .meter output { display: block; font: 700 64px/1 "Quicksand", "Segoe UI", sans-serif; letter-spacing: -.02em; color: var(--strong); font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; margin: 18px 0 auto; border-radius: 3px; background: var(--raised); overflow: hidden; } .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--mark); transition: width .15s linear; }
+  .meter + .bar { margin-bottom: auto; }
+  .end { margin: auto 0; } .end h2 { font-size: 27px; } .end p { color: var(--muted); max-width: 42ch; }
+  @media (prefers-reduced-motion: reduce) { .sweep { display: none; } .bad, .tag { animation-duration: .01s; animation-delay: 0s; } .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<aside>
+  <svg viewBox="0 0 512 512" fill="none" stroke="url(#g)" stroke-width="70" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="256" x2="512" y2="256"><stop stop-color="#b44dff"/><stop offset=".46" stop-color="#ff5fa8"/><stop offset="1" stop-color="#6f8bff"/></linearGradient></defs>
+    <path d="M142 147 41 256l101 109M302 98l-91 316M371 147l101 109-101 109"/>
+  </svg>
+  <h1>CodeSec</h1>
+  <p id="version">Finds vulnerable code, and helps to fix it.</p>
+  <div class="code" id="sample" aria-hidden="true"><div><i>1</i><b>const</b> cp = <b>require</b>(<u>'child_process'</u>);</div><div><i>2</i></div><div><i>3</i>app.get(<u>'/files'</u>, (req, res) =&gt; {</div><div><i>4</i>  <b>const</b> dir = req.query.dir;</div><div class="bad"><i>5</i>  cp.exec(<u>'ls '</u> + dir, (e, out) =&gt; {</div><div class="tag">▲ command injection</div><div><i>6</i>    res.send(out);</div><div><i>7</i>  });</div><div><i>8</i>});</div><span class="sweep"></span></div>
+  <div class="code" id="files" aria-hidden="true"></div>
+</aside>
+<main>
+  <section id="choose">
+    <h2 id="choose-title">Install CodeSec</h2>
+    <p class="lead" id="choose-lead">For your Windows account.</p>
+    <h3 style="margin-top:0" id="folder-label">Folder</h3>
+    <div class="folder"><input id="folder" aria-labelledby="folder-label" spellcheck="false"><button id="pick">Change…</button></div>
+    <h3>Parts</h3>
+    <div class="parts">
+      <label><input type="checkbox" id="ssh">SSH servers<small>Browse, transfer and edit files</small></label>
+      <label><input type="checkbox" id="network">Shares and Remote Desktop<small>Windows shares, RDP</small></label>
+      <label><input type="checkbox" id="server">CodeSec on the server<small>Scan and run code over there <span id="kits"></span></small></label>
+      <label><input type="checkbox" id="gitExclude">Keep files off GitHub<small>Exclude and include in the file tree</small></label>
+      <label><input type="checkbox" id="containers">Containers<small>Docker, Podman, dev containers, WSL</small></label>
+      <label><input type="checkbox" id="claude">Claude Code<small>For the Claude tab <span id="claude-size"></span></small></label>
+    </div>
+    <h3>Windows</h3>
+    <div class="parts">
+      <label><input type="checkbox" id="menu">“Open with” in Explorer<small>Right-click a file or folder</small></label>
+      <label id="menu11-label"><input type="checkbox" id="menu11">In the first right-click menu<small>Trusts CodeSec’s menu certificate</small></label>
+      <label><input type="checkbox" id="links">Open codesec:// links<small id="links-note">Invitations to shared projects</small></label>
+      <label><input type="checkbox" id="desktop">Shortcut on the desktop</label>
+      <label><input type="checkbox" id="cli">Command line program<small>Adds “codesec” to PATH, for cmd and PowerShell <span id="cli-size"></span></small></label>
+    </div>
+    <div class="problem" role="alert"></div>
+    <footer><span id="size"></span><button data-do="close">Cancel</button><button class="go" id="install">Install</button></footer>
+  </section>
+  <section id="work">
+    <h2 id="work-title">Installing CodeSec</h2>
+    <div class="meter"><output id="percent">0%</output></div><div class="bar" role="progressbar" aria-labelledby="work-title"><i></i></div>
+    <footer><span></span><button data-do="stop" id="stop">Cancel</button></footer>
+  </section>
+  <section id="done">
+    <div class="end"><h2>CodeSec is installed</h2><p>Find it in the Start menu as “<span id="name">CodeSec</span>”. To change its parts, run this installer again.</p><p id="done-note"></p></div>
+    <footer><span></span><button data-do="close">Close</button><button class="go" data-do="open">Open CodeSec</button></footer>
+  </section>
+  <section id="remove">
+    <h2>Uninstall CodeSec</h2>
+    <p class="lead">Removes the program, its shortcuts and its Explorer entries.</p>
+    <h3 style="margin-top:0">Folder</h3><div style="font:12.5px var(--code)" id="remove-folder"></div>
+    <div id="remove-data"><h3>Your data</h3><label><input type="checkbox" id="data">Also delete my settings and conversations<small id="data-folder"></small></label></div>
+    <div class="problem" role="alert"></div>
+    <footer><span></span><button data-do="close">Cancel</button><button class="gone" id="uninstall">Uninstall</button></footer>
+  </section>
+  <section id="removed">
+    <div class="end"><h2>CodeSec is uninstalled</h2><p id="removed-note"></p></div>
+    <footer><span></span><button class="go" data-do="close">Close</button></footer>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const BOXES = ['ssh', 'server', 'network', 'gitExclude', 'containers', 'claude', 'menu', 'menu11', 'links', 'desktop', 'cli'];
+const tell = (what, more) => window.external.sendMessage(JSON.stringify({ do: what, ...more }));
+const mb = (bytes) => `${Math.round(bytes / 1048576)} MB`;
+let page = 'choose';
+let first = page; // where to go back to
+let sizes = null;
+
+function show(name) {
+  page = name;
+  for (const s of document.querySelectorAll('section')) s.classList.toggle('on', s.id === name);
+  document.body.classList.toggle('busy', name === 'work');
+  const main = document.querySelector(`#${name} .go, #${name} .gone`);
+  if (main) main.focus({ preventScroll: true });
+}
+function problem(text) { for (const p of document.querySelectorAll('.problem')) { p.textContent = text || ''; p.classList.toggle('on', !!text); } }
+function measure() {
+  $('server').closest('label').classList.toggle('off', !$('ssh').checked);
+  $('server').disabled = !$('ssh').checked;
+  $('menu11-label').classList.toggle('off', !$('menu').checked);
+  $('menu11').disabled = !$('menu').checked;
+  if (!sizes) return;
+  const kits = ($('ssh').checked && $('server').checked) || $('containers').checked;
+  $('size').textContent = `Takes ${mb(sizes.all + (kits ? sizes.kits : 0) + ($('claude').checked ? sizes.claude : 0) + ($('cli').checked ? sizes.cli : 0))} on the disk`;
+}
+function working(title, canStop) {
+  problem();
+  $('work-title').textContent = title;
+  $('stop').hidden = !canStop;
+  $('files').textContent = '';
+  progress(0, '');
+  show('work');
+}
+function progress(percent, file) {
+  $('percent').textContent = `${percent}%`;
+  document.querySelector('.bar i').style.width = `${percent}%`;
+  document.querySelector('.bar').setAttribute('aria-valuenow', percent);
+  if (!file) return;
+  const line = document.createElement('div');
+  line.textContent = `\u200e${file}`;
+  $('files').append(line);
+  while ($('files').childElementCount > 14) $('files').firstChild.remove();
+}
+
+window.external.receiveMessage((text) => {
+  const m = JSON.parse(text);
+  if (m.show === 'choose') {
+    sizes = m.sizes;
+    $('name').textContent = `CodeSec ${m.version}`;
+    $('version').textContent = `Version ${m.version}. Finds vulnerable code, and helps to fix it.`;
+    if (m.now) {
+      $('choose-title').textContent = m.now === m.version ? 'Change or repair CodeSec' : `Update CodeSec ${m.now} to ${m.version}`;
+      $('choose-lead').textContent = 'Your settings and conversations stay as they are.';
+      $('install').textContent = m.now === m.version ? 'Apply' : 'Update';
+      $('folder').readOnly = true;
+      $('pick').hidden = true;
+    }
+    $('folder').value = m.choices.folder;
+    for (const b of BOXES) $(b).checked = m.choices[b];
+    if (!m.windows11) { $('menu11').checked = false; $('menu11-label').hidden = true; $('menu11-label').style.display = 'none'; }
+    $('kits').textContent = `(${mb(sizes.kits)})`;
+    $('claude-size').textContent = `(${mb(sizes.claude)})`;
+    $('cli-size').textContent = `(${mb(sizes.cli)})`;
+    if (m.links) { $('links-note').textContent = `Now opened by ${m.links}`; $('links-note').title = m.links; }
+    measure();
+    show('choose');
+  } else if (m.show === 'remove') {
+    first = 'remove';
+    $('remove-folder').textContent = m.folder;
+    $('remove-data').hidden = !m.data;
+    $('data-folder').textContent = m.data || '';
+    show('remove');
+  } else if (m.folder) $('folder').value = m.folder;
+  else if (m.percent !== undefined) progress(m.percent, m.file);
+  else if (m.done && first === 'remove') { $('removed-note').textContent = $('remove-data').hidden || $('data').checked ? '' : `Your settings and conversations are still in ${$('data-folder').textContent}.`; show('removed'); }
+  else if (m.done) { $('done-note').textContent = m.note || ''; show('done'); }
+  else if (m.stopped) { show(first); problem('Stopped. Nothing was changed.'); }
+  else if (m.problem) { show(first); problem(m.problem); }
+});
+for (const b of BOXES) $(b).addEventListener('change', measure);
+for (const b of document.querySelectorAll('[data-do]')) b.addEventListener('click', () => tell(b.dataset.do));
+$('pick').addEventListener('click', () => { problem(); tell('folder'); });
+$('install').addEventListener('click', () => {
+  const choices = { folder: $('folder').value.trim() };
+  for (const b of BOXES) choices[b] = $(b).checked;
+  working($('install').textContent === 'Install' ? 'Installing CodeSec' : 'Updating CodeSec', true);
+  tell('install', { choices });
+});
+$('uninstall').addEventListener('click', () => { working('Uninstalling CodeSec', false); tell('remove', { data: $('data').checked }); });
+tell('start');
+</script>
+</body>
+</html>

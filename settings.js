@@ -30,12 +30,13 @@ const DEFAULTS = {
   },
   // approve: everyone who opens a share's link waits until the user lets them in.
   // secrets: more files whose contents guests never get, as globs; one with ! in front is shared after all (secrets.js).
+  // name: what hosts see when the user joins their share in CodeSec (joined.js).
   // port: where a share listens on this computer, 0 = any free one. domain: the user's own, for a Cloudflare Tunnel.
-  collab: { ngrokCommand: 'ngrok', ghCommand: 'gh', cloudflaredCommand: 'cloudflared', domain: '', port: 0, approve: true, secrets: [] },
+  collab: { ngrokCommand: 'ngrok', ghCommand: 'gh', cloudflaredCommand: 'cloudflared', domain: '', port: 0, approve: true, secrets: [], name: '' },
   agent: { enableActions: false, shell: 'powershell' },
   web: { enable: false }, // Chat may search the web and read public pages; off until the user agrees
-  // Vix (vix.js). show: on the right side. web: she may search the web and read public pages, once the user agreed. guests: they may talk to her through a Cloud share. size: 'normal', 'light' for little memory, or 'auto'
-  vix: { show: true, guests: true, size: 'auto', web: false },
+  // Vix (vix.js). show: on the right side. web: she may search the web and read public pages, once the user agreed. guests: they may talk to her through a Cloud share. size: 'normal', 'light' for little memory, or 'auto'. model: another one in Ollama, '' = her own; only the C# version has a choice
+  vix: { show: true, guests: true, size: 'auto', web: false, model: '' },
   vixcode: { clientId: '' }, // CodeSec's app ID on vixcode.demoness.site (vixcode.js); '' = the built-in one
   // Discord (discord.js). enable: show CodeSec on the user's profile. names: with file and project names. invite: people can join a Cloud share from there, joinBy: with a 'button' on the profile, a game 'invite' in a chat, or 'both'
   // The texts are the user's; {file}, {project} and {people} are filled in (activityFor). appId: '' = CodeSec's own

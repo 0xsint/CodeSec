@@ -190,8 +190,8 @@ function suppressFinding(root, rel, { ruleId, line }, language) {
   fs.writeFileSync(full, lines.join(eol));
 }
 
-/** A nested { name, path, type, children } tree of every non-excluded entry under root, for the Explorer. */
-function buildTree(root, excluded, cap = 5000) {
+/** A nested { name, path, type, children } tree of every non-excluded entry under root, for the Explorer. With `versions`, files also have their size and `v`, which changes when they do. */
+function buildTree(root, excluded, cap = 5000, versions = false) {
   let count = 0;
   function dir(full, rel) {
     const node = { name: rel ? path.basename(rel) : path.basename(root) || root, path: rel, type: 'dir', children: [] };
@@ -206,7 +206,7 @@ function buildTree(root, excluded, cap = 5000) {
       let st;
       try { st = fs.lstatSync(childFull); } catch { continue; }
       if (st.isDirectory()) dirs.push(dir(childFull, childRel));
-      else { count++; files.push({ name, path: childRel, type: 'file' }); }
+      else { count++; files.push({ name, path: childRel, type: 'file', ...(versions && { size: st.size, v: `${st.mtimeMs}:${st.size}` }) }); }
     }
     node.children = [...dirs, ...files];
     return node;

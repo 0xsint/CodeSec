@@ -8,6 +8,8 @@ const { createBackend } = require('./backend');
 const { createRemote } = require('./remote');
 const git = require('./git');
 const collab = require('./collab');
+const { createJoined, clearEmpty } = require('./joined');
+const appLink = require('./app-link');
 const cloudflared = require('./cloudflared');
 const mcpModule = require('./mcp');
 const web = require('./web');
@@ -413,6 +415,41 @@ function targetFrom(argv, cwd) {
   return null;
 }
 
+/* Somebody else's shared project, opened here (joined.js). */
+let joined = null;  // the one that is open
+let joining = null; // the one being opened
+async function joinShare(link, name) {
+  if (joining) throw new Error('Already joining a project.');
+  const text = appLink.shareFrom(link);
+  if (!text) throw new Error('That is not a CodeSec share link. It looks like https://…/?token=…');
+  const called = String(name || '').trim().slice(0, 40);
+  if (!called) throw new Error('Enter a name first. The host sees it.');
+  saveCollab({ name: called });
+  const dir = path.join(app.getPath('userData'), 'joined', crypto.randomBytes(6).toString('hex'));
+  const mine = joining = createJoined({
+    link: text, name: called, dir,
+    onState: (state) => send('join-state', state),
+    onLive: (msg) => { if (joined === mine) send('collab-live', msg); },
+    onMode: (readOnly) => { if (joined === mine) send('problem', readOnly ? 'The host made this read-only for you.' : 'The host lets you edit now.'); },
+    onProblem: (problem) => send('problem', problem),
+    onEnded: (why) => { if (joined === mine) { send('problem', `${why} Your copy of the project stays in ${mine.root}`); send('join-ended', { why }); } },
+  });
+  try { await mine.start(); } finally { if (joining === mine) joining = null; }
+  await openTarget(mine.root); // ends the last one, see projectOpened
+  if (!open || open.root !== mine.root) { mine.leave(); throw new Error('The project could not be opened.'); }
+  joined = mine;
+  send('collab-live', { type: 'started' });
+  send('problem', `Joined the project at ${mine.host}. ${mine.readOnly ? 'It is read-only for you.' : 'What you save is saved at the host too.'}`);
+}
+/** Ends it. The copy is deleted, unless something in it is not at the host. */
+function leaveJoined() {
+  const mine = joined;
+  if (!mine) return;
+  joined = null;
+  send('collab-live', { type: 'stopped' });
+  if (!mine.leave() && fs.existsSync(mine.root) && !mine.allSent()) send('problem', `Not everything in your copy of the shared project was sent, so it stays in ${mine.root}`);
+}
+
 const send = (channel, data) => { if (channel === 'collab-live' && data.type === 'stopped') endSharing(); if (win && !win.isDestroyed()) win.webContents.send(channel, data); if (channel === 'collab-guests') noticeGuests(data.list); };
 let askedBefore = new Set();
 /** Lights up in the taskbar when somebody new wants to join. */
@@ -424,6 +461,7 @@ function noticeGuests(list) {
 
 /** Runs once a project is opened (`changed`) or scanned again. */
 function projectOpened(from, changed) {
+  if (joined && from.open.root !== joined.root) leaveJoined();
   open = from.open;
   showOnDiscord();
   if (win && !win.isDestroyed()) win.setTitle(`${open.label || path.basename(open.root) || open.root} - CodeSec`); // tells the windows apart
@@ -715,7 +753,7 @@ function handlers() {
     'terminal-start', 'terminal-open', 'terminal-input', 'terminal-interrupt', 'terminal-complete', 'terminal-close', 'terminal-tasks',
     'git-available', 'git-init', 'git-status', 'git-excluded', 'git-exclude', 'git-include', 'git-stage', 'git-unstage', 'git-discard',
     'git-commit', 'git-conclude-merge', 'git-checkout', 'git-new-branch', 'git-merge', 'git-pull', 'git-push', 'git-fetch', 'git-sync', 'git-cancel', 'git-clone',
-    'gh-status', 'gh-login', 'gh-publish', 'collab-set-readonly', 'collab-guest', 'collab-guest-readonly', 'collab-stop', 'collab-live-send', 'collab-live-sync']) {
+    'gh-status', 'gh-login', 'gh-publish', 'collab-set-readonly', 'collab-guest', 'collab-guest-readonly', 'collab-stop']) {
     ipcMain.handle(channel, (_e, ...args) => backend().invoke(channel, ...args));
   }
   ipcMain.handle('read', (_e, rel) => readAny(rel, true));
@@ -734,8 +772,15 @@ function handlers() {
   for (const channel of ['debug-set-breakpoints', 'debug-resume', 'debug-step-over', 'debug-step-into', 'debug-step-out', 'debug-evaluate', 'debug-stop']) {
     ipcMain.handle(channel, (_e, ...args) => debugs.invoke(channel, ...args));
   }
-  ipcMain.handle('collab-status', async () => shareHere(await backend().invoke('collab-status')));
+  ipcMain.handle('collab-live-send', (_e, msg) => (joined ? joined.send(msg) : backend().invoke('collab-live-send', msg)));
+  ipcMain.handle('collab-live-sync', () => (joined ? joined.saved() : backend().invoke('collab-live-sync')));
+  ipcMain.handle('join-link', () => { const link = askedToJoin; askedToJoin = null; return link; });
+  ipcMain.handle('join-start', (_e, link, name) => joinShare(link, name));
+  ipcMain.handle('join-cancel', () => { if (joining) joining.leave(); });
+  ipcMain.handle('join-leave', () => { leaveJoined(); });
+  ipcMain.handle('collab-status', async () => (joined ? { joined: { host: joined.host, readOnly: joined.readOnly, ended: joined.ended, folder: joined.root } } : shareHere(await backend().invoke('collab-status'))));
   ipcMain.handle('collab-start', async (_e, { readOnly, port }) => {
+    if (joined) throw new Error('This is somebody else\'s shared project. Only they can share it.');
     saveCollab({ port: collab.parsePort(port) });
     const status = await backend().invoke('collab-start', { readOnly, approve: settings.collab.approve, port: settings.collab.port });
     try { return await shareHere(status); } catch (err) { await backend().invoke('collab-stop'); throw err; }
@@ -1638,8 +1683,11 @@ function newWindow() {
   child.unref();
 }
 // Every start opens a window of its own, except for a single file, which belongs in one that is open.
-const joins = !process.argv.includes('--new-window') && first && fs.statSync(first).isFile();
-const isFirst = !forInvite && app.requestSingleInstanceLock(joins ? { target: first } : { extra: true });
+// A link that joins a project gets a window of its own too; one that only opens CodeSec shows the one that is there.
+const byLink = appLink.linkFrom(process.argv);
+let askedToJoin = byLink && !byLink.open ? { link: byLink.join || '' } : null; // until the page asks for it
+const joins = (byLink && byLink.open) || (!process.argv.includes('--new-window') && first && fs.statSync(first).isFile());
+const isFirst = !forInvite && app.requestSingleInstanceLock(joins ? { target: byLink ? null : first } : { extra: true });
 if (forInvite) {
   app.whenReady().then(() => onlyInvite(forInvite[1]));
 } else if (!isFirst && joins) {
@@ -1673,6 +1721,10 @@ if (forInvite) {
     if (isFirst && app.isPackaged && process.platform === 'win32' && Number(require('os').release().split('.')[2]) >= 22000) {
       setTimeout(() => windowsMenu.register({ resources: process.resourcesPath, data: path.join(process.env.LOCALAPPDATA || app.getPath('userData'), 'CodeSec', 'explorer-menu'), exe: process.execPath }).catch((err) => console.error(`Explorer menu: ${err.message}`)), 3000);
     }
+    if (process.platform === 'linux' && process.env.APPIMAGE) {
+      try { appLink.registerOnLinux({ exe: process.env.APPIMAGE, home: app.getPath('home') }); } catch (err) { console.error(`codesec:// links: ${err.message}`); }
+    }
+    clearEmpty(path.join(app.getPath('userData'), 'joined'));
     createWindow();
     applyDiscord();
   });
@@ -1692,6 +1744,8 @@ if (forInvite) {
     claude.stop();
     claudeTerm.stop();
     local.close();
+    leaveJoined();
+    if (joining) joining.leave();
     endSharing();
     sshUi.stop();
     if (mcpSession) { try { mcpSession.close(); } catch { /* ignore */ } }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CodeSec
+Comment=Finds vulnerable code in a project, explains the risk and offers fixes
+Exec=AppRun %U
+Icon=codesec-cs
+Categories=Development;
+Terminal=false
+MimeType=x-scheme-handler/codesec;

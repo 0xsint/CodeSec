@@ -331,7 +331,7 @@ function createServer(root, opts = {}) {
 
       if (url.pathname === '/api/auth') return send(res, 200, { ok: true, readOnly: viewer(), rev });
 
-      if (url.pathname === '/api/tree') return send(res, 200, { tree: secrets.mark(buildTree(root, null)), rev });
+      if (url.pathname === '/api/tree') return send(res, 200, { tree: secrets.mark(buildTree(root, null, undefined, true)), rev });
 
       if (url.pathname === '/api/changes') {
         const since = Number(url.searchParams.get('since') || 0);
@@ -344,6 +344,7 @@ function createServer(root, opts = {}) {
         const stat = fs.statSync(full);
         if (!stat.isFile()) return send(res, 400, { error: 'not a file' });
         if (stat.size > MAX_BYTES) return send(res, 400, { error: 'file too large to edit here' });
+        if (url.searchParams.get('raw') === '1') return send(res, 200, fs.readFileSync(full), 'application/octet-stream'); // for joined.js, byte for byte
         return send(res, 200, { content: fs.readFileSync(full, 'utf8'), rev });
       }
 
@@ -358,13 +359,14 @@ function createServer(root, opts = {}) {
         } else {
           full = resolveInside(root, rel);
         }
-        let body = '';
+        const body = []; // bytes: a letter may be split over two pieces
+        let size = 0;
         let tooBig = false;
-        req.on('data', (c) => { body += c; if (body.length > MAX_BYTES * 2) { tooBig = true; req.destroy(); } });
+        req.on('data', (c) => { body.push(c); size += c.length; if (size > MAX_BYTES * 2) { tooBig = true; req.destroy(); } });
         req.on('end', () => {
           if (tooBig) return send(res, 400, { error: 'too large' });
           if (viewer()) return refuse(); // the host may have decided so while this was on its way
-          fs.writeFileSync(full, body);
+          fs.writeFileSync(full, Buffer.concat(body));
           bump(rel);
           send(res, 200, { ok: true, rev });
         });
@@ -430,7 +432,7 @@ function createServer(root, opts = {}) {
     /** After the user's own globs changed. */
     secretsChanged() { live.recheck(); notify('*'); },
     /** Stops the server and disconnects everyone: closing an HTTP server leaves its WebSockets running. */
-    close() { stopWatching(); for (const s of [...sockets.keys()]) s.destroy(); server.close(); },
+    close() { stopWatching(); for (const s of [...sockets.keys()]) { s.send({ type: 'ended' }); s.end(); setTimeout(s.destroy, 500).unref(); } server.close(); },
     lanAddress,
   };
 }

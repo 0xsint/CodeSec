@@ -148,6 +148,11 @@
   !insertmacro addMenu "*" "%1"
   !insertmacro addMenu "Directory" "%1"
   !insertmacro addMenu "Directory\Background" "%V"
+  ; Links that open CodeSec (app-link.js)
+  WriteRegStr HKCU "Software\Classes\codesec" "" "URL:CodeSec"
+  WriteRegStr HKCU "Software\Classes\codesec" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\codesec\DefaultIcon" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}",0'
+  WriteRegStr HKCU "Software\Classes\codesec\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
 !macroend
 
 !macro customUnInstall
@@ -161,6 +166,7 @@
   ${EndIf}
   DeleteRegKey SHELL_CONTEXT "Software\CodeSec\Features"
   DeleteRegKey /ifempty SHELL_CONTEXT "Software\CodeSec"
+  DeleteRegKey HKCU "Software\Classes\codesec"
   DeleteRegKey HKCU "Software\Classes\*\shell\CodeSec"
   DeleteRegKey HKCU "Software\Classes\Directory\shell\CodeSec"
   DeleteRegKey HKCU "Software\Classes\Directory\Background\shell\CodeSec"

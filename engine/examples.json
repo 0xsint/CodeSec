@@ -1,0 +1,246 @@
+{
+ "PHP001": [
+  {"bad":"<?php\n$file = $_POST['file'];\n$out = shell_exec(\"convert $file out.png\");","good":"<?php\n$file = $_POST['file'];\n$out = shell_exec('convert ' . escapeshellarg($file) . ' out.png');"},
+  {"bad":"<?php\nexec('git log ' . $branch, $lines);","good":"<?php\nproc_open(['git', 'log', $branch], [], $pipes);"}
+ ],
+ "PHP002": [
+  {"bad":"<?php\n$r = mysqli_query($db, \"DELETE FROM posts WHERE id = \" . $_POST['id']);","good":"<?php\n$s = $db->prepare('DELETE FROM posts WHERE id = ?');\n$s->bind_param('i', $_POST['id']);\n$s->execute();"},
+  {"bad":"<?php\n$pdo->query(\"SELECT * FROM shop WHERE name LIKE '%{$_GET['q']}%'\");","good":"<?php\n$s = $pdo->prepare('SELECT * FROM shop WHERE name LIKE ?');\n$s->execute(['%' . $_GET['q'] . '%']);"}
+ ],
+ "PHP003": [
+  {"bad":"<?php $q = $_GET['q']; ?>\n<p>Results for <?= $q ?></p>","good":"<?php $q = $_GET['q']; ?>\n<p>Results for <?= htmlspecialchars($q) ?></p>"},
+  {"bad":"<?php\nprint '<a href=\"' . $_SERVER['PHP_SELF'] . '\">';","good":"<?php\nprint '<a href=\"' . htmlspecialchars($_SERVER['PHP_SELF']) . '\">';"}
+ ],
+ "PHP004": [
+  {"bad":"<?php\n$lang = $_COOKIE['lang'];\nrequire_once 'lang/' . $lang;","good":"<?php\n$lang = in_array($_COOKIE['lang'], ['en', 'de'], true) ? 'en' : 'de';\nrequire_once 'lang/en.php';"}
+ ],
+ "PHP005": [
+  {"bad":"<?php\n$f = create_function('$a', $body);","good":"<?php\n$f = fn($a) => $a * 2;"}
+ ],
+ "PHP006": [
+  {"bad":"<?php\n$cart = unserialize(base64_decode($_POST['cart']));","good":"<?php\n$cart = unserialize($data, ['allowed_classes' => false]);"}
+ ],
+ "PHP007": [
+  {"bad":"<?php\n$page = file_get_contents($_GET['url']);","good":"<?php\n$page = file_get_contents('https://api.example.com/news');"},
+  {"bad":"<?php\n$f = $_POST['file'];\nunlink('tmp/' . $f);","good":"<?php\n$f = basename($_POST['file']);\nunlink('tmp/' . $f);"}
+ ],
+ "PHP008": [
+  {"bad":"<?php\n$name = $_FILES['pic']['name'];\nmove_uploaded_file($_FILES['pic']['tmp_name'], \"img/$name\");","good":"<?php\n$name = uniqid() . '.jpg';\nmove_uploaded_file($_FILES['pic']['tmp_name'], \"img/$name\");"}
+ ],
+ "PHP009": [
+  {"bad":"<?php\nextract($_GET, EXTR_OVERWRITE);","good":"<?php\n$page = (int) $_GET['page'];"},
+  {"bad":"<?php\nparse_str($_SERVER['QUERY_STRING']);","good":"<?php\nparse_str($_SERVER['QUERY_STRING'], $args);"}
+ ],
+ "PHP010": [
+  {"bad":"<?php\n$to = $_REQUEST['return'];\nheader(\"Location: $to\");","good":"<?php\n$pages = ['home' => '/', 'shop' => '/shop'];\nheader('Location: ' . $pages['home']);"}
+ ],
+ "PHP011": [
+  {"bad":"<?php\nif ($user_hash != $row) { die(); }","good":"<?php\nif (!hash_equals($user_hash, $row)) { die(); }"}
+ ],
+ "PHP012": [
+  {"bad":"<?php\nphpinfo();","good":"<?php\nerror_log(PHP_VERSION);"}
+ ],
+ "PHP014": [
+  {"bad":"<?php\nsetcookie('cart', $id, 0, '/');","good":"<?php\nsetcookie('cart', $id, 0, '/', '', true, true);"}
+ ],
+ "PHP017": [
+  {"bad":"<?php\n$sid = $_COOKIE['sid'];\nsession_id($sid);","good":"<?php\necho strlen(session_id());"}
+ ],
+ "PHP020": [
+  {"bad":"<?php\n$fn = $_POST['action'];\ncall_user_func_array($fn, $args);","good":"<?php\ncall_user_func_array([$this, 'save'], $args);"}
+ ],
+ "JS001": [
+  {"bad":"const run = new Function('x', body);","good":"const run = operations[name];"},
+  {"bad":"window.result = eval('(' + text + ')');","good":"window.result = JSON.parse(text);"}
+ ],
+ "JS002": [
+  {"bad":"list.insertAdjacentHTML('beforeend', '<li>' + item + '</li>');","good":"const li = document.createElement('li');\nli.textContent = item;\nlist.append(li);"},
+  {"bad":"document.write('<p>' + location.hash + '</p>');","good":"p.textContent = location.hash;"},
+  {"bad":"page.innerHTML = marked(text);","good":"page.innerHTML = DOMPurify.sanitize(marked(text));"}
+ ],
+ "JS003": [
+  {"bad":"const cp = require('child_process');\ncp.execSync(`git checkout ${branch}`);","good":"const cp = require('child_process');\ncp.execFileSync('git', ['checkout', branch]);"}
+ ],
+ "JS004": [
+  {"bad":"const q = 'DELETE FROM posts WHERE id = ' + req.body.id;\ndb.execute(q);","good":"db.execute('DELETE FROM posts WHERE id = ?', [req.body.id]);"},
+  {"bad":"await prisma.$queryRawUnsafe(`SELECT * FROM users WHERE name = '${name}'`);","good":"await prisma.$queryRaw`SELECT * FROM users WHERE name = ${name}`;"}
+ ],
+ "JS005": [
+  {"bad":"res.sendFile('/srv/files/' + req.params.name);","good":"res.sendFile(path.basename(req.params.name), { root: '/srv/files' });"},
+  {"bad":"const f = req.query.f;\nfs.unlinkSync('up/' + f);","good":"const f = path.basename(req.query.f);\nfs.unlinkSync('up/' + f);"}
+ ],
+ "JS006": [
+  {"bad":"const r = await fetch(req.body.url);","good":"const r = await fetch('https://api.example.com/items/' + encodeURIComponent(req.body.id));"},
+  {"bad":"axios.get(`http://${req.query.host}/status`);","good":"axios.get('http://status.internal/status');"}
+ ],
+ "JS007": [
+  {"bad":"const { q } = req.query;\nres.send(`Nothing found for ${q}`);","good":"const { q } = req.query;\nres.send(`Nothing found for ${escapeHtml(q)}`);"}
+ ],
+ "JS008": [
+  {"bad":"$.extend(true, settings, JSON.parse(req.body.settings));","good":"settings.size = Number(req.body.size);"}
+ ],
+ "JS009": [
+  {"bad":"db.collection('users').deleteMany(req.body);","good":"db.collection('users').deleteMany({ team: String(req.body.team) });"}
+ ],
+ "JS010": [
+  {"bad":"jwt.verify(token, key, { algorithms: ['HS256', 'none'] });","good":"jwt.verify(token, key, { algorithms: ['HS256'] });"}
+ ],
+ "JS012": [
+  {"bad":"res.cookie('cart', id, { httpOnly: false });","good":"res.cookie('cart', id, { httpOnly: true });"}
+ ],
+ "JS014": [
+  {"bad":"localStorage.jwt = data.jwt;","good":"memory.user = data.user;"}
+ ],
+ "JS020": [
+  {"bad":"fs.writeFileSync(path.resolve(out, file.path), data);","good":"const to = path.resolve(out, name);\nif (!to.startsWith(out + path.sep)) throw new Error('outside');\nfs.writeFileSync(to, data);"}
+ ],
+ "JS022": [
+  {"bad":"await User.findByIdAndUpdate(id, { $set: req.body });","good":"await User.findByIdAndUpdate(id, { $set: { name: String(req.body.name) } });"}
+ ],
+ "PY001": [
+  {"bad":"exec(open(path).read())","good":"import runpy\nrunpy.run_path('plugin.py')"},
+  {"bad":"x = eval(request.args['sum'])","good":"x = int(request.args['a']) + int(request.args['b'])"}
+ ],
+ "PY002": [
+  {"bad":"os.system('ping -c 1 ' + host)","good":"subprocess.run(['ping', '-c', '1', host])"},
+  {"bad":"subprocess.check_output(f'grep {word} log.txt', shell=True)","good":"subprocess.check_output(['grep', '--', word, 'log.txt'])"}
+ ],
+ "PY003": [
+  {"bad":"import pickle\nobj = pickle.loads(data)","good":"import json\nobj = json.loads(data)"}
+ ],
+ "PY004": [
+  {"bad":"cur.execute('DELETE FROM posts WHERE id = %s' % post_id)","good":"cur.execute('DELETE FROM posts WHERE id = %s', (post_id,))"},
+  {"bad":"q = 'SELECT * FROM shop WHERE name = ' + name\ncur.execute(q)","good":"q = 'SELECT * FROM shop WHERE name = ?'\ncur.execute(q, (name,))"}
+ ],
+ "PY005": [
+  {"bad":"name = request.args.get('f')\nsend_file('files/' + name)","good":"send_from_directory('files', request.args.get('f'))"},
+  {"bad":"os.remove('up/' + request.form['name'])","good":"os.remove('up/' + secure_filename(request.form['name']))"}
+ ],
+ "PY006": [
+  {"bad":"DEBUG = True","good":"DEBUG = False"}
+ ],
+ "PY007": [
+  {"bad":"url = request.json['webhook']\nrequests.post(url, json=data)","good":"requests.post(settings.WEBHOOK, json=data)"}
+ ],
+ "PY008": [
+  {"bad":"page = '<h1>' + request.args['t'] + '</h1>'\nrender_template_string(page)","good":"render_template('page.html', t=request.args['t'])"}
+ ],
+ "PY010": [
+  {"bad":"from lxml import etree\ntree = etree.parse(upload)","good":"from defusedxml.lxml import parse\ntree = parse(upload)"}
+ ],
+ "PY016": [
+  {"bad":"Markup(request.args['bio'])","good":"Markup(escape(request.args['bio']))"}
+ ],
+ "PY020": [
+  {"bad":"import joblib\nmodel = joblib.load(path)","good":"import json\nmodel = json.load(open('model.json'))"}
+ ],
+ "C001": [
+  {"bad":"int main() {\n  char line[80];\n  while (gets(line)) puts(line);\n}","good":"int main() {\n  std::string line;\n  while (std::getline(std::cin, line)) std::cout << line;\n}"}
+ ],
+ "C002": [
+  {"bad":"void f(const char *dir, const char *name) {\n  char path[64];\n  sprintf(path, \"%s/%s\", dir, name);\n}","good":"void f(const char *dir, const char *name) {\n  char path[64];\n  int n = snprintf(path, sizeof(path), \"%s/%s\", dir, name);\n  if (n < 0 || n >= (int)sizeof(path)) return;\n}"},
+  {"bad":"void f(char *out, const std::string &s) {\n  std::strcpy(out, s.c_str());\n}","good":"std::string f(const std::string &s) {\n  return s;\n}"},
+  {"bad":"void f(char *out, const char *s) { strcat(out, s); }","good":"void f(char *out, size_t n, const char *s) { strlcat(out, s, n); }"}
+ ],
+ "C003": [
+  {"bad":"void f(const std::string &s) { fprintf(stderr, s.c_str()); }","good":"void f(const std::string &s) { std::cerr << s; }"},
+  {"bad":"void f(char *m) { syslog(LOG_INFO, m); }","good":"void f(char *m) { syslog(LOG_INFO, \"%s\", m); }"}
+ ],
+ "C004": [
+  {"bad":"void f(FILE *h) { char w[20]; fscanf(h, \"%s\", w); }","good":"void f(FILE *h) { char w[20]; fscanf(h, \"%19s\", w); }"}
+ ],
+ "C005": [
+  {"bad":"void f(const std::string &file) {\n  std::system((\"open \" + file).c_str());\n}","good":"void f(const char *file) {\n  execlp(\"open\", \"open\", file, (char *)NULL);\n}"}
+ ],
+ "C006": [
+  {"bad":"Item *f(unsigned count) { return (Item *)malloc(count * sizeof(Item)); }","good":"std::vector<Item> f(size_t count) { return std::vector<Item>(count); }"}
+ ],
+ "C007": [
+  {"bad":"void f(char *out, char *s) { strncat(out, s, sizeof(out)); }","good":"void f(char *s) { char out[32] = \"\"; strncat(out, s, sizeof(out) - strlen(out) - 1); }"}
+ ],
+ "C008": [
+  {"bad":"void f(struct list *l) { l->items = (int *)realloc(l->items, l->size * 2); }","good":"void f(std::vector<int> &items) { items.reserve(items.size() * 2); }"}
+ ],
+ "C009": [
+  {"bad":"void f(struct node *n) {\n  free(n);\n  n = n->next;\n}","good":"void f(struct node *n) {\n  struct node *next = n->next;\n  free(n);\n  n = next;\n}"}
+ ],
+ "C010": [
+  {"bad":"void f(void) { char *name = tmpnam(NULL); }","good":"void f(void) { FILE *h = tmpfile(); }"}
+ ],
+ "C012": [
+  {"bad":"void f(void) { umask(0); }","good":"void f(void) { umask(077); }"}
+ ],
+ "C013": [
+  {"bad":"std::string f() { std::string password; password += 'a' + std::rand() % 26; return password; }","good":"std::string f() { unsigned char b[16]; RAND_bytes(b, 16); return hex(b); }"}
+ ],
+ "C015": [
+  {"bad":"int *f() {\n  int found[4] = {0};\n  return found;\n}","good":"std::array<int, 4> f() {\n  return {0, 0, 0, 0};\n}"}
+ ],
+ "C017": [
+  {"bad":"void f(HCRYPTPROV p, HCRYPTHASH *h) { CryptCreateHash(p, CALG_MD5, 0, 0, h); }","good":"void f(HCRYPTPROV p, HCRYPTHASH *h) { CryptCreateHash(p, CALG_SHA_256, 0, 0, h); }"}
+ ],
+ "C018": [
+  {"bad":"void f(SSL_CTX *c) { SSL_CTX_set_verify(c, SSL_VERIFY_NONE, NULL); }","good":"void f(SSL_CTX *c) { SSL_CTX_set_verify(c, SSL_VERIFY_PEER, NULL); }"},
+  {"bad":"void f(ssl::context &c) { c.set_verify_mode(ssl::verify_none); }","good":"void f(ssl::context &c) { c.set_verify_mode(ssl::verify_peer); }"}
+ ],
+ "C019": [
+  {"bad":"void f(char *id) {\n  char q[200];\n  snprintf(q, sizeof(q), \"DELETE FROM posts WHERE id = '%s'\", id);\n}","good":"void f(sqlite3_stmt *s, const char *id) {\n  sqlite3_bind_text(s, 1, id, -1, SQLITE_TRANSIENT);\n}"}
+ ],
+ "CPP001": [
+  {"bad":"void f(int n) {\n  Item *list(new Item[n]);\n  delete list;\n}","good":"void f(int n) {\n  auto list = std::make_unique<Item[]>(n);\n}"}
+ ],
+ "CPP002": [
+  {"bad":"void f() {\n  char *b = (char *)malloc(10);\n  delete[] b;\n}","good":"void f() {\n  char *b = (char *)malloc(10);\n  free(b);\n}"}
+ ],
+ "CPP003": [
+  {"bad":"void f(int *a) {\n  delete[] a;\n  a[0] = 1;\n}","good":"void f(std::vector<int> &a) {\n  a[0] = 1;\n}"}
+ ],
+ "CPP005": [
+  {"bad":"void f(std::ostringstream &out) {\n  const char *p = out.str().c_str();\n}","good":"void f(std::ostringstream &out) {\n  const std::string s = out.str();\n  const char *p = s.c_str();\n}"}
+ ],
+ "CPP006": [
+  {"bad":"const std::string &title() {\n  std::string t = \"none\";\n  return t;\n}","good":"const std::string &title() {\n  static const std::string t = \"none\";\n  return t;\n}"}
+ ],
+ "CPP009": [
+  {"bad":"void f(std::vector<int> &v) {\n  for (int &x : v) { if (x < 0) v.erase(v.begin()); }\n}","good":"void f(std::vector<int> &v) {\n  v.erase(std::remove(v.begin(), v.end(), 0), v.end());\n}"}
+ ],
+ "GEN001": [
+  {"bad":"const apiKey = 'q7Zp2Lw9Xk4t';","good":"const apiKey = process.env.API_KEY;"},
+  {"bad":"db_password = 'S3a-Horse!9'","good":"db_password = os.environ['DB_PASSWORD']"}
+ ],
+ "GEN002": [
+  {"bad":"const key = `-----BEGIN RSA PRIVATE KEY-----\nMIIE`;","good":"const key = fs.readFileSync(process.env.KEY_FILE);"}
+ ],
+ "GEN003": [
+  {"bad":"requests.get(url, verify=False)","good":"requests.get(url, verify='ca.pem')"},
+  {"bad":"https.request({ host, rejectUnauthorized: false });","good":"https.request({ host, ca });"}
+ ],
+ "GEN004": [
+  {"bad":"const h = crypto.createHash('sha1').update(data).digest('hex');","good":"const h = crypto.createHash('sha256').update(data).digest('hex');"},
+  {"bad":"import hashlib\nh = hashlib.md5(data).hexdigest()","good":"import hashlib\nh = hashlib.sha256(data).hexdigest()"}
+ ],
+ "GEN005": [
+  {"bad":"const token = Math.random().toString(36);","good":"const token = crypto.randomBytes(24).toString('hex');"},
+  {"bad":"token = random.randint(1000, 9999)","good":"token = secrets.randbelow(9000) + 1000"}
+ ],
+ "GEN006": [
+  {"bad":"const c = crypto.createCipheriv('des-ede3-cbc', key, iv);","good":"const c = crypto.createCipheriv('aes-256-gcm', key, iv);"},
+  {"bad":"cipher = AES.new(key, AES.MODE_ECB)","good":"cipher = AES.new(key, AES.MODE_GCM)"}
+ ],
+ "GEN007": [
+  {"bad":"def load():\n    try:\n        read()\n    except Exception:\n        pass\n","good":"def load():\n    try:\n        read()\n    except OSError as e:\n        log(e)\n"}
+ ],
+ "GEN008": [
+  {"bad":"print('login', user.password)","good":"print('login', user.name)"},
+  {"bad":"<?php\nerror_log('key: ' . $api_key);","good":"<?php\nerror_log('key is set');"}
+ ],
+ "GEN009": [
+  {"bad":"res.setHeader('Access-Control-Allow-Origin', '*');","good":"res.setHeader('Access-Control-Allow-Origin', 'https://app.example.com');"}
+ ],
+ "GEN010": [
+  {"bad":"const db = connect('mongodb+srv://shop:h7Kd92mQ@cluster0.mongodb.net/shop');","good":"const db = connect(process.env.DATABASE_URL);"}
+ ],
+ "GEN011": [
+  {"bad":"ctx = ssl.SSLContext(ssl.PROTOCOL_TLSv1)","good":"ctx = ssl.create_default_context()"}
+ ]
+}

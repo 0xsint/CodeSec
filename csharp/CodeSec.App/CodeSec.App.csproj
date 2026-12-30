@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>CodeSec</AssemblyName>
+    <RootNamespace>CodeSec.App</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="look\*.css;look\*.js;look\*.json;look\*.woff2;look\*.png;look\*.txt" LogicalName="look/%(Filename)%(Extension)" />
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+    <ProjectReference Include="..\CodeSec.Core\CodeSec.Core.csproj" />
+  </ItemGroup>
+</Project>
