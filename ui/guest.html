@@ -45,6 +45,7 @@ main{flex:1;min-height:0;display:flex}
 .side{flex:none;width:270px;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
 .head{flex:none;display:flex;align-items:center;gap:2px;height:36px;padding:0 6px 0 16px}
 .head button{padding:4px}
+#aiPick{margin-right:auto;padding:3px 6px}
 .head button:hover:not(:disabled){background:var(--hover)}
 .head .icon{width:18px;height:18px}
 #newForm{padding:0 8px 6px;display:flex;gap:6px}
@@ -109,13 +110,13 @@ main{flex:1;min-height:0;display:flex}
 
 /* Vix */
 #vixPane{flex:none;width:340px;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-#vixLog{flex:1;overflow:auto;padding:4px 14px;overflow-wrap:anywhere;overscroll-behavior:contain}
-#vixLog .you{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:7px 10px;margin:10px 0;white-space:pre-wrap}
-#vixLog .words{white-space:pre-wrap}
-#vixLog .note{color:var(--muted)}
-#vixLog pre{background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:8px;margin:6px 0;overflow:auto;overflow-wrap:normal;font:inherit}
-#vixLog .codeBar{display:flex;gap:6px;margin-bottom:8px}
-#vixLog .codeBar button{background:var(--raised);border-color:var(--edge);font-size:12px;padding:2px 8px}
+.aiLog{flex:1;overflow:auto;padding:4px 14px;overflow-wrap:anywhere;overscroll-behavior:contain}
+.aiLog .you{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:7px 10px;margin:10px 0;white-space:pre-wrap}
+.aiLog .words{white-space:pre-wrap}
+.aiLog .note{color:var(--muted)}
+.aiLog pre{background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:8px;margin:6px 0;overflow:auto;overflow-wrap:normal;font:inherit}
+.aiLog .codeBar{display:flex;gap:6px;margin-bottom:8px}
+.aiLog .codeBar button{background:var(--raised);border-color:var(--edge);font-size:12px;padding:2px 8px}
 #vixForm{border-top:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:8px}
 #vixForm textarea{resize:none}
 #vixForm div{display:flex;gap:8px;align-items:center}
@@ -198,7 +199,7 @@ body[data-pane=files] main>:not(#treePane,#panes),body[data-pane=find] main>:not
 .tab .x{min-width:40px}
 .tab .x::before{font-size:18px}
 #save{min-height:34px;padding:0 14px}
-#vixLog{font-size:14px}
+.aiLog{font-size:14px}
 .opt{min-height:52px;font-size:15px}
 footer{display:none}
 #msg{bottom:calc(68px + env(safe-area-inset-bottom))}
@@ -261,7 +262,7 @@ setColours(colours);
       <div class="opt"><label for="colours">Colours</label><select id="colours"><option value="dark">Dark</option><option value="light">Light</option></select></div>
       <div class="opt"><span>Text size</span><div><button class="quiet" id="smaller" aria-label="Smaller text">A−</button><output id="size"></output><button class="quiet" id="bigger" aria-label="Bigger text">A+</button></div></div>
       <div class="opt"><label for="wrap">Wrap long lines</label><input type="checkbox" id="wrap"></div>
-      <div class="opt" id="vixOpt" hidden><label for="vixShow">Show Vix</label><input type="checkbox" id="vixShow"></div>
+      <div class="opt" id="vixOpt" hidden><label for="vixShow" id="aiShow">Show Vix</label><input type="checkbox" id="vixShow"></div>
       <p class="empty" style="padding:12px 0">These only change what you see.</p>
       <div class="opt" id="cursorOpt" hidden><label for="cursorColour">Your cursor's colour</label><div><button class="quiet" id="cursorAuto" title="Let CodeSec choose">Auto</button><input type="color" id="cursorColour"></div></div>
       <p class="empty" id="cursorNote" style="padding:12px 0" hidden>Everyone here sees your cursor and name in it.</p>
@@ -276,9 +277,10 @@ setColours(colours);
     <div id="keys" role="toolbar" aria-label="Keys for code"></div>
   </section>
   <aside id="vixPane" aria-label="Vix" hidden>
-    <div class="head"><h2>Vix</h2><button id="vixNew" title="Start a new conversation">New chat</button></div>
-    <div id="vixLog" aria-live="polite"><p class="note">Vix is a small coding assistant that runs on the host's computer. She can talk about code, but she cannot open, change or run files. She makes mistakes, so check her work.</p></div>
-    <form id="vixForm"><textarea id="vixText" aria-label="Message to Vix" rows="3" maxlength="4000" placeholder="Ask Vix about code"></textarea><div><label><input type="checkbox" id="vixFile" checked> show her the open file</label><button id="vixStop" class="quiet" type="button" hidden>Stop</button><button id="vixSend" class="main">Send</button></div></form>
+    <div class="head"><h2 id="aiName">Vix</h2><select id="aiPick" aria-label="Who to chat with" hidden><option value="vix">Vix</option><option value="codex">Codex</option></select><button id="vixNew" title="Start a new conversation">New chat</button></div>
+    <div id="vixLog" class="aiLog" aria-live="polite"><p class="note">Vix is a small coding assistant that runs on the host's computer. She can talk about code, but she cannot open, change or run files. She makes mistakes, so check her work.</p></div>
+    <div id="codexLog" class="aiLog" aria-live="polite" hidden><p class="note">Codex is OpenAI's coding assistant. What you write, and the open file if you show it, goes to OpenAI through the host's account. It only sees the files you show it. If the host allows that, it can also run commands in the project, and the host sees each one first. It makes mistakes, so check its work.</p></div>
+    <form id="vixForm"><textarea id="vixText" aria-label="Message to Vix" rows="3" maxlength="4000" placeholder="Ask Vix about code"></textarea><div><label><input type="checkbox" id="vixFile" checked> <span id="aiFile">show her the open file</span></label><button id="vixStop" class="quiet" type="button" hidden>Stop</button><button id="vixSend" class="main">Send</button></div></form>
   </aside>
 </main>
 <footer id="foot" hidden><span id="live"></span><span id="footMode"></span><span class="gap"></span><span id="place"></span><span id="lang"></span></footer>
@@ -910,10 +912,32 @@ addEventListener('beforeunload', (e) => { if (!readOnly && [...clients.values()]
 
 /* ---------------- Vix ---------------- */
 // Her answers are only ever put in the page as text, never as HTML.
-let vixAsk = null, vixCount = 0;
+// The same goes for Codex. Each has a conversation of its own.
+const AIS = { vix: { name: 'Vix', on: false, ask: null }, codex: { name: 'Codex', on: false, ask: null } };
+let ai = keep('codesec-ai') === 'codex' ? 'codex' : 'vix', vixCount = 0;
+const aiLog = (who) => byId(who + 'Log');
+function setAi(who, on) {
+  AIS[who].on = on;
+  if (!on) endVixAsk(who, 'The host turned ' + AIS[who].name + ' off.');
+  vixOn = AIS.vix.on || AIS.codex.on;
+  showVix();
+}
 function showVix() {
   const on = vixOn && !vixHidden;
-  document.querySelector('#panes [data-pane=vix]').hidden = !vixOn;
+  const both = AIS.vix.on && AIS.codex.on;
+  if (!both && vixOn) ai = AIS.vix.on ? 'vix' : 'codex'; else if (both && !AIS[ai].ask && !aiLog(ai).querySelector('.you')) ai = keep('codesec-ai') === 'codex' ? 'codex' : 'vix'; // Vix stays on the host's computer, so Codex has to be chosen
+  const { name } = AIS[ai];
+  const tab = document.querySelector('#panes [data-pane=vix]');
+  tab.hidden = !vixOn;
+  tab.title = tab.querySelector('span').textContent = both ? 'AI' : name;
+  byId('vixPane').setAttribute('aria-label', name);
+  byId('aiName').hidden = both; byId('aiName').textContent = name;
+  byId('aiPick').hidden = !both; byId('aiPick').value = ai;
+  byId('aiShow').textContent = both ? 'Show the AI chat' : 'Show ' + name;
+  byId('aiFile').textContent = ai === 'vix' ? 'show her the open file' : 'show it the open file';
+  byId('vixText').placeholder = 'Ask ' + name + ' about code'; byId('vixText').setAttribute('aria-label', 'Message to ' + name);
+  for (const who of Object.keys(AIS)) aiLog(who).hidden = who !== ai;
+  vixBusy(!!AIS[ai].ask);
   byId('vixOpt').hidden = !vixOn;
   byId('vixShow').checked = !vixHidden;
   byId('vixPane').hidden = !on;
@@ -921,12 +945,13 @@ function showVix() {
   markPanes();
   sync();
 }
+byId('aiPick').onchange = () => { ai = byId('aiPick').value; keep('codesec-ai', ai); showVix(); };
 function hideVix(hide) { vixHidden = hide; keep('codesec-vix', hide ? 'hidden' : 'shown'); showVix(); }
 byId('vixShow').onchange = () => hideVix(!byId('vixShow').checked);
-function vixAdd(cls, text) {
+function vixAdd(cls, text, who = ai) {
   const node = document.createElement('div');
   node.className = cls; node.textContent = text;
-  byId('vixLog').append(node);
+  aiLog(who).append(node);
   return node;
 }
 function vixButton(label, run) {
@@ -936,7 +961,7 @@ function vixButton(label, run) {
 }
 const FENCE = String.fromCharCode(96).repeat(3);
 function drawVix(out, text, finished) {
-  const log = byId('vixLog');
+  const log = out.parentNode;
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   out.replaceChildren();
   text.split(FENCE).forEach((part, i) => {
@@ -970,39 +995,41 @@ function vixBusy(on) {
   byId('vixSend').disabled = byId('vixNew').disabled = on;
   byId('vixStop').hidden = !on;
 }
-function endVixAsk(note) {
-  if (!vixAsk) return;
-  vixAsk.status.remove();
-  if (note) vixAdd('note', note);
-  vixAsk = null;
-  vixBusy(false);
+function endVixAsk(who, note) {
+  const { ask } = AIS[who];
+  if (!ask) return;
+  ask.status.remove();
+  if (note) vixAdd('note', note, who);
+  AIS[who].ask = null;
+  if (who === ai) vixBusy(false);
 }
-const VIX_STATES = { waiting: 'waiting for her turn…', loading: 'waking up, this can take a minute…', thinking: 'thinking…' };
-function vixReply(msg) {
-  if (!vixAsk || msg.id !== vixAsk.id) return;
-  if (msg.state) vixAsk.status.textContent = VIX_STATES[msg.state] || '';
-  if (msg.note) vixAsk.out.before(vixAdd('note', msg.note));
-  if (msg.text) { vixAsk.text = msg.text; vixAsk.status.textContent = ''; }
-  if (msg.text || msg.done) drawVix(vixAsk.out, vixAsk.text, !!msg.done);
-  if (msg.done) endVixAsk(msg.error);
+const VIX_STATES = { waiting: 'waiting for a turn…', loading: 'waking up, this can take a minute…', thinking: 'thinking…', asking: 'asking the host to allow a command…', running: 'running a command…' };
+function vixReply(who, msg) {
+  const { ask } = AIS[who];
+  if (!ask || msg.id !== ask.id) return;
+  if (msg.state) ask.status.textContent = VIX_STATES[msg.state] || '';
+  if (msg.note) ask.out.before(vixAdd('note', msg.note, who));
+  if (msg.text) { ask.text = msg.text; ask.status.textContent = ''; }
+  if (msg.text || msg.done) drawVix(ask.out, ask.text, !!msg.done);
+  if (msg.done) endVixAsk(who, msg.error);
 }
 byId('vixForm').onsubmit = (e) => {
   e.preventDefault();
   const text = byId('vixText').value.trim();
-  if (!text || vixAsk) return;
+  if (!text || AIS[ai].ask) return;
   if (!wsOpen()) { say('offline: try again after reconnecting'); return; }
   byId('vixText').value = '';
   vixAdd('you', text);
   const out = vixAdd('reply', '');
-  vixAsk = { id: ++vixCount, out, text: '', status: vixAdd('note', 'thinking…') };
+  const ask = AIS[ai].ask = { id: ++vixCount, out, text: '', status: vixAdd('note', 'thinking…') };
   vixBusy(true);
-  byId('vixLog').scrollTop = byId('vixLog').scrollHeight;
+  aiLog(ai).scrollTop = aiLog(ai).scrollHeight;
   const file = cur && byId('vixFile').checked ? { name: curPath, text: cur.text } : undefined;
-  ws.send(JSON.stringify({ type: 'vix-ask', id: vixAsk.id, text, file }));
+  ws.send(JSON.stringify({ type: ai + '-ask', id: ask.id, text, file }));
 };
 byId('vixText').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); byId('vixForm').requestSubmit(); } };
-byId('vixStop').onclick = () => { if (wsOpen()) ws.send(JSON.stringify({ type: 'vix-stop' })); };
-byId('vixNew').onclick = () => { if (wsOpen()) ws.send(JSON.stringify({ type: 'vix-reset' })); byId('vixLog').replaceChildren(); };
+byId('vixStop').onclick = () => { if (wsOpen()) ws.send(JSON.stringify({ type: ai + '-stop' })); };
+byId('vixNew').onclick = () => { if (wsOpen()) ws.send(JSON.stringify({ type: ai + '-reset' })); aiLog(ai).replaceChildren(); };
 
 /* ---------------- the connection ---------------- */
 function setLive(text) { byId('live').textContent = text; byId('live').classList.toggle('off', text !== 'live'); if (PHONE.matches && text !== 'live') say('Connection lost. Reconnecting…'); else if (byId('msg').textContent.startsWith('Connection lost')) say(''); }
@@ -1044,13 +1071,13 @@ function connectWS() {
     try { msg = JSON.parse(ev.data); } catch { return; } // ignore a malformed frame
     if (msg.type === 'change') applyChange(msg);
     else if (msg.type === 'people') { people = msg.people; drawPeople(); }
-    else if (msg.type === 'hello' || msg.type === 'mode') { if (msg.readOnly !== readOnly) say(msg.readOnly ? 'The host made this read-only for you.' : 'The host lets you edit now.'); setMode(msg.readOnly); if (msg.type === 'hello') { vixOn = !!msg.vix; showVix(); given = msg.colour ?? null; showMyColour(); if (myColour) tellMyColour(); } }
-    else if (msg.type === 'vix-on') { vixOn = msg.on; if (!vixOn) endVixAsk('The host turned Vix off.'); showVix(); }
-    else if (msg.type === 'vix') vixReply(msg);
+    else if (msg.type === 'hello' || msg.type === 'mode') { if (msg.readOnly !== readOnly) say(msg.readOnly ? 'The host made this read-only for you.' : 'The host lets you edit now.'); setMode(msg.readOnly); if (msg.type === 'hello') { setAi('vix', !!msg.vix); setAi('codex', !!msg.codex); given = msg.colour ?? null; showMyColour(); if (myColour) tellMyColour(); } }
+    else if (msg.type === 'vix-on' || msg.type === 'codex-on') setAi(msg.type.slice(0, -3), msg.on);
+    else if (msg.type in AIS) vixReply(msg.type, msg);
     else if (msg.type === 'removed') turnedAway();
     else if (clients.has(msg.path)) clients.get(msg.path).receive(msg);
   };
-  ws.onclose = () => { if (removed) return; endVixAsk('The connection was lost, so Vix starts a new conversation.'); setLive('reconnecting…'); for (const c of clients.values()) c.offline(); people = []; drawPeople(); updateBar(); setTimeout(connectWS, 1500); };
+  ws.onclose = () => { if (removed) return; for (const who of Object.keys(AIS)) endVixAsk(who, 'The connection was lost, so ' + AIS[who].name + ' starts a new conversation.'); setLive('reconnecting…'); for (const c of clients.values()) c.offline(); people = []; drawPeople(); updateBar(); setTimeout(connectWS, 1500); };
   ws.onerror = () => { try { ws.close(); } catch { /* already closing */ } };
 }
 async function poll() {

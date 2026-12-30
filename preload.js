@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('codesec', {
   // Claude (Anthropic's Agent SDK working on the open project)
   claudeSend: call('claude-send'), claudeAnswer: call('claude-answer'), claudeStop: call('claude-stop'),
   claudeReset: call('claude-reset'), claudeForget: call('claude-forget'), claudeHasKey: call('claude-has-key'), claudeSetKey: call('claude-set-key'),
-  claudeGuiState: call('claude-gui-state'), onClaudeGui: on('claude-gui'), claudeTermAttach: call('claude-term-attach'), claudeCommands: call('claude-commands'), codexSkills: call('codex-skills'), onClaudeTermGui: on('claude-term-gui'), // the C# version's own screen
+  claudeGuiState: call('claude-gui-state'), onClaudeGui: on('claude-gui'), claudeTermAttach: call('claude-term-attach'), claudeCommands: call('claude-commands'), codexSkills: call('codex-skills'), codexGuests: call('codex-guests'), codexGuestsState: call('codex-guests-state'), codexGuestsCommands: call('codex-guests-commands'), codexGuestsAnswer: call('codex-guests-answer'), onCodexGuestsAsk: on('codex-guests-ask'), onCodexGuests: on('codex-guests'), onClaudeTermGui: on('claude-term-gui'), // the C# version's own screen
   claudeTermStart: call('claude-term-start'), claudeTermWrite: call('claude-term-write'),
   claudeTermResize: call('claude-term-resize'), claudeTermStop: call('claude-term-stop'),
 
@@ -94,6 +94,8 @@ contextBridge.exposeInMainWorld('codesec', {
   joinLink: call('join-link'), joinStart: call('join-start'), joinCancel: call('join-cancel'), joinLeave: call('join-leave'), onJoinState: on('join-state'), onJoinEnded: on('join-ended'),
   collabStatus: call('collab-status'), collabStart: call('collab-start'), collabStop: call('collab-stop'),
   collabSetReadonly: call('collab-set-readonly'), collabNgrok: call('collab-ngrok'),
+  portsState: call('ports-state'), portsAuto: call('ports-auto'), portsForward: call('ports-forward'), portsClose: call('ports-close'), portsOpen: call('ports-open'), onRemotePorts: on('remote-ports'),
+  tunnelRoutes: call('tunnel-routes'), tunnelRouteAdd: call('tunnel-route-add'), tunnelRouteRemove: call('tunnel-route-remove'),
   collabDomain: call('collab-domain'), onCollabDomainStatus: on('collab-domain-status'),
   collabGuest: call('collab-guest'), collabGuestReadonly: call('collab-guest-readonly'), onCollabGuests: on('collab-guests'),
   collabLiveSend: call('collab-live-send'), collabLiveSync: call('collab-live-sync'), onCollabLive: on('collab-live'),

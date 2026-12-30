@@ -2,6 +2,7 @@
 // Sharing, joining, Discord, tunnels and the debugger of the C# version, against the JavaScript version as the other side.
 //   dotnet build csharp/CodeSec.Tests -c Release && node csharp/share-test.js
 const test = require('node:test');
+const codexTest = require('./codex-test');
 const assert = require('node:assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -310,6 +311,97 @@ test('guests talk to Vix, who has no tools there', async (t) => {
   assert.match((await until(() => p.got.find((m) => m.id === 4 && m.done))).error, /not available/);
 });
 
+test('guests talk to Codex, which can only talk there', { skip: !codexTest.installed && 'Codex is not installed' }, async (t) => {
+  const { say, run, patch } = codexTest;
+  const secret = path.join(os.tmpdir(), `codesec-secret-${crypto.randomUUID()}.txt`); fs.writeFileSync(secret, 'TOPSECRET\n'); t.after(() => fs.rmSync(secret, { force: true }));
+  const m = await codexTest.model([[say('Hi there.')], [say('Again.')], [run(`cat ${secret}`)], [say('it says TOPSECRET')], [patch(`*** Begin Patch\n*** Update File: ${secret}\n@@\n-TOPSECRET\n+x\n*** End Patch`)], [say('it is there')], [say('After that.')]]);
+  t.after(m.close);
+  const mine = fs.mkdtempSync(path.join(os.tmpdir(), 'codesec-mine-')); fs.writeFileSync(path.join(mine, 'AGENTS.md'), 'PRIVATE-NOTE'); t.after(() => fs.rmSync(mine, { recursive: true, force: true, maxRetries: 9, retryDelay: 200 }));
+  const h = await host(t, {}, { CODEX_HOME: mine, CODESEC_TEST_CODEX: `model = "gpt-5.5"\nmodel_provider = "here"\nmodel_providers.here.name = "here"\nmodel_providers.here.base_url = "http://127.0.0.1:${m.port}/v1"\nmodel_providers.here.wire_api = "responses"\n` });
+  const p = await page(h);
+  assert.strictEqual((await p.first('hello')).codex, false, 'off until the host turns it on');
+  p.send({ type: 'codex-ask', id: 1, text: 'hello' });
+  assert.match((await until(() => p.got.find((x) => x.type === 'codex' && x.done))).error, /not available/);
+  assert.deepStrictEqual(await h.ask('codex-guests', true), { on: true, ready: true, error: '' });
+  await until(() => p.got.some((x) => x.type === 'codex-on' && x.on));
+  const ask = async (id, text, more) => { p.send({ type: 'codex-ask', id, text, ...more }); return until(() => p.got.find((x) => x.type === 'codex' && x.id === id && x.done)); };
+  assert.strictEqual((await ask(2, 'hello', { file: { name: 'a.txt', text: 'one' } })).text, 'Hi there.');
+  assert.strictEqual((await ask(3, 'more')).text, 'Again.');
+  assert.match(JSON.stringify(m.seen[1].input), /open_file[^]*one[^]*Hi there[^]*more/, 'it goes on with the conversation');
+  const first = JSON.stringify(m.seen[0]);
+  for (const no of ['PRIVATE-NOTE', os.userInfo().username, 'exec_command', 'view_image']) assert.ok(!first.includes(no), no);
+  // Neither works without an environment: the first can change nothing, the second finds nothing.
+  assert.deepStrictEqual(m.seen[0].tools.map((x) => x.name || x.type).filter((x) => !['apply_patch', 'tool_search'].includes(x)), []);
+  for (const id of [4, 5]) { const r = await ask(id, 'read it'); assert.match(r.error, /tried to use a tool/); }
+  assert.ok(!JSON.stringify(p.got).includes('SECRET') && !JSON.stringify(m.seen.map((s) => s.input.filter((x) => /output/.test(x.type)))).includes('TOPSECRET'));
+  assert.strictEqual(fs.readFileSync(secret, 'utf8'), 'TOPSECRET\n');
+  assert.ok(!fs.existsSync(path.join(mine, 'auth.json')) && !fs.existsSync(path.join(mine, 'sessions')));
+  await h.ask('codex-guests', false);
+  await until(() => p.got.filter((x) => x.type === 'codex-on').at(-1).on === false);
+  assert.match((await ask(7, 'hello')).error, /not available/);
+});
+
+// Newer models are told of their tools in the conversation itself, and call them from a script.
+test('guests talk to Codex with a newer model, and it runs only what the host allows', { skip: !codexTest.installed && 'Codex is not installed' }, async (t) => {
+  const { say } = codexTest;
+  let n = 0;
+  const script = (command) => ({ type: 'custom_tool_call', id: `s${++n}`, call_id: `k${n}`, name: 'exec', input: `const r = await tools.run_command(${JSON.stringify({ command })}); text(r);` });
+  const direct = (command) => ({ type: 'function_call', id: `s${++n}`, call_id: `k${n}`, name: 'run_command', arguments: JSON.stringify({ command }) });
+  const m = await codexTest.model([[say('Hi there.')], [script('echo no')], [say('I cannot.')],
+    [script('echo made > made.txt; echo printed')], [say('Made it.')],
+    [direct('echo bad > bad.txt')], [direct('echo bad > bad2.txt')], [say('Then not.')],
+    [direct('echo \u202e hidden > bad.txt')], [say('Hm.')],
+    [direct('echo bad > bad.txt')], [say('Only talk.')]]);
+  t.after(m.close);
+  const h = await host(t, {}, { CODESEC_TEST_CODEX: `model = "gpt-6.3-astra"\nmodel_provider = "here"\nmodel_providers.here.name = "here"\nmodel_providers.here.base_url = "http://127.0.0.1:${m.port}/v1"\nmodel_providers.here.wire_api = "responses"\n` });
+  const p = await page(h);
+  await p.first('hello');
+  await h.ask('codex-guests', true);
+  await until(() => p.got.some((x) => x.type === 'codex-on' && x.on));
+  const send = (id, text) => p.send({ type: 'codex-ask', id, text });
+  const done = (id) => until(() => p.got.find((x) => x.type === 'codex' && x.id === id && x.done));
+  const asks = () => h.events.filter((e) => e[0] === 'codex-guests-ask' && !e[1].gone).map((e) => e[1]);
+  const asked = (nth) => until(() => asks()[nth - 1]);
+  const there = (f) => fs.existsSync(path.join(h.root, f));
+  send(1, 'hello');
+  assert.strictEqual((await done(1)).text, 'Hi there.');
+  assert.ok(m.seen[0].input.some((i) => i.type === 'additional_tools'), 'this is a model of that kind');
+  assert.ok(!JSON.stringify(m.seen[0]).includes('run_command'), 'no commands until the host turns them on');
+  send(2, 'run it'); assert.strictEqual((await done(2)).text, 'I cannot.');
+  assert.strictEqual(asks().length, 0);
+
+  assert.strictEqual(await h.ask('codex-guests-commands', true), true);
+  send(3, 'make it');
+  const first = await asked(1);
+  assert.strictEqual(first.command, 'echo made > made.txt; echo printed');
+  assert.strictEqual(first.folder, h.root);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(!there('made.txt'), 'not before the host has agreed');
+  await h.ask('codex-guests-answer', first.id, true);
+  assert.strictEqual((await done(3)).text, 'Made it.');
+  assert.ok(there('made.txt'));
+  assert.match(JSON.stringify(m.seen[4].input), /exit code: 0[^]*printed/);
+  assert.ok(p.got.some((x) => /^Codex runs: echo made/.test(x.note || '')));
+
+  send(4, 'and this'); await h.ask('codex-guests-answer', (await asked(2)).id, false);
+  assert.strictEqual((await done(4)).text, 'Then not.');
+  assert.strictEqual(asks().length, 2, 'after a no, it is not asked again for that answer');
+  send(5, 'hide it'); assert.strictEqual((await done(5)).text, 'Hm.');
+  assert.strictEqual(asks().length, 2, 'text that turns around what is shown is not even asked about');
+
+  // A guest who stops takes the question away, and a late yes does nothing.
+  send(6, 'again'); const late = await asked(3);
+  p.send({ type: 'codex-stop' }); await done(6);
+  await until(() => h.events.some((e) => e[0] === 'codex-guests-ask' && e[1].gone && e[1].id === late.id));
+  await h.ask('codex-guests-answer', late.id, true);
+  // Who may only read has no commands.
+  await h.ask('collab-set-readonly', true); await new Promise((r) => setTimeout(r, 200));
+  const before = m.seen.length;
+  send(7, 'hello'); assert.strictEqual((await done(7)).text, 'Only talk.');
+  assert.ok(!JSON.stringify(m.seen.slice(before).map((s) => s.input.filter((i) => i.type === 'additional_tools'))).includes('run_command'));
+  assert.ok(!there('bad.txt') && !there('bad2.txt'));
+});
+
 test('Discord shows the project and a link that always asks, and hands over an invite', async (t) => {
   const name = `codesec-discord-${crypto.randomUUID()}`;
   const at = process.platform === 'win32' ? `\\\\?\\pipe\\${name}` : path.join(os.tmpdir(), name);
@@ -338,25 +430,54 @@ test('Discord shows the project and a link that always asks, and hands over an i
   assert.strictEqual((await h.ask('discord-status')).state, 'off');
 });
 
-test('the user\'s own domain, through a stand-in for cloudflared', async (t) => {
+for (const [name, allowed] of [['deleted afterwards', true], ['kept if its DNS record cannot be deleted', false]]) test(`the user's own domain, through a stand-in for cloudflared: ${name}`, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codesec-cf-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   const log = path.join(dir, 'log.txt');
   fs.writeFileSync(path.join(dir, 'cf.js'), `const fs=require('fs');const a=process.argv.slice(2);const c=a[a.indexOf('--config')+1];const s=a.slice(a.indexOf('--config')+2);
-    fs.appendFileSync(${JSON.stringify(log)},s[0]+(s[0]==='run'?(/hostname/.test(fs.readFileSync(c,'utf8'))?'+':'-'):'')+(process.env.TUNNEL_TOKEN||'')+' ');
-    if(s[0]==='create')fs.writeFileSync(s[2],'{"TunnelID":"T1"}');if(s[0]==='list')console.log('[{"id":"T1"}]');
+    fs.appendFileSync(${JSON.stringify(log)},s[0]+(s[0]==='run'?(/hostname/.test(fs.readFileSync(c,'utf8'))?'+'.repeat(fs.readFileSync(c,'utf8').match(/hostname/g).length):'-'):'')+(process.env.TUNNEL_TOKEN||'')+' ');
+    if(s[0]==='create')fs.writeFileSync(s[2],'{"TunnelID":"T1"}',{mode:0o400,flag:'wx'});if(s[0]==='list')console.log('[{"id":"T1"}]');
     if(s[0]==='route')console.error(s[3]==='bad.example.com'?'ERR failed: record exists':'INF Added CNAME '+s[3]+' which will route to this tunnel');if(s[3]==='bad.example.com')process.exit(1);
     if(s[0]==='run'){console.error('INF Registered tunnel connection');setInterval(()=>{},1000)}`);
   const cmd = path.join(dir, process.platform === 'win32' ? 'cf.cmd' : 'cf');
   fs.writeFileSync(cmd, process.platform === 'win32' ? `@"${process.execPath}" "${path.join(dir, 'cf.js')}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${path.join(dir, 'cf.js')}" "$@"\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(dir, 'cert.pem'), 'x');
-  const h = await host(t, { collab: { cloudflaredCommand: cmd } }, { TUNNEL_ORIGIN_CERT: path.join(dir, 'cert.pem'), TUNNEL_TOKEN: 'other' });
+  const token = Buffer.from(JSON.stringify({ zoneID: 'Z1', accountID: 'A1', apiToken: 'KEY' })).toString('base64').replace(/(.{30})/g, '$1\n');
+  fs.writeFileSync(path.join(dir, 'cert.pem'), `-----BEGIN ARGO TUNNEL TOKEN-----\n${token}\n-----END ARGO TUNNEL TOKEN-----\n`);
+  const asked = [];
+  const cloudflare = require('http').createServer((req, res) => {
+    asked.push(`${req.method} ${req.url.split('?')[0]} ${req.headers.authorization}`);
+    if (!allowed) { res.statusCode = 403; res.end('{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}'); return; }
+    // More than was asked for: only what leads to this tunnel may go.
+    const all = [['R1', 'code.example.com', 'T1.cfargotunnel.com'], ['R2', 'www.example.com', 'T2.cfargotunnel.com'], ['R3', 'shop.example.com', 'example.net']];
+    res.end(JSON.stringify({ success: true, result: req.method === 'GET' ? all.map(([id, name, content]) => ({ id, name, type: 'CNAME', content })) : { id: 'R1' } }));
+  }).listen(0, '127.0.0.1');
+  await new Promise((r) => cloudflare.once('listening', r));
+  t.after(() => { cloudflare.closeAllConnections(); cloudflare.close(); });
+  const h = await host(t, { collab: { cloudflaredCommand: cmd } }, { TUNNEL_ORIGIN_CERT: path.join(dir, 'cert.pem'), TUNNEL_TOKEN: 'other', CODESEC_TEST_CLOUDFLARE: `http://127.0.0.1:${cloudflare.address().port}` });
   assert.match((await h.ask('collab-domain', 'bad.example.com')).error, /name is already in use.*record exists/);
+  fs.writeFileSync(log, ''); asked.length = 0; // the tunnel of that attempt was deleted as well, if it could be
   assert.deepStrictEqual(await h.ask('collab-domain', 'https://Code.example.com/'), { domainUrl: 'https://code.example.com' });
   assert.strictEqual((await h.ask('collab-status')).domainUrl, 'https://code.example.com');
+  // Other names, added and removed while it runs.
+  await assert.rejects(h.ask('tunnel-route-add', 'app.example.com', 'ftp://x'), /not a place to lead to/);
+  await assert.rejects(h.ask('tunnel-route-add', 'code.example.com', '5173'), /address of the shared project/);
+  assert.deepStrictEqual(await h.ask('tunnel-route-add', 'https://App.example.com', '5173'), [{ host: 'app.example.com', service: 'http://localhost:5173', live: true, problem: null }]);
+  const config = () => fs.readFileSync(path.join(h.data, 'cloudflared', 'config.yml'), 'utf8');
+  assert.match(config(), /hostname: "code\.example\.com"[^]*hostname: "app\.example\.com"\n    service: "http:\/\/localhost:5173"\n  - service: http_status:404/);
+  const [, bad] = await h.ask('tunnel-route-add', 'bad.example.com', 'https://127.0.0.1:8443/');
+  assert.strictEqual(bad.live, false); assert.match(bad.problem, /name is already in use/);
+  assert.ok(!config().includes('bad.example.com'));
+  assert.strictEqual((await h.ask('tunnel-route-remove', 'bad.example.com')).length, 1);
+  assert.strictEqual((await h.ask('collab-status')).domainUrl, 'https://code.example.com', 'the share stayed up');
+  await h.ask('tunnel-route-remove', 'app.example.com');
+  assert.ok(!config().includes('app.example.com'));
+  assert.strictEqual(fs.readFileSync(log, 'utf8').trim().split(' ').filter((x) => x !== 'list').join(' '), `${allowed ? 'create ' : ''}route run+ route run++ route run++ run++ run+`);
+  fs.writeFileSync(log, ''); asked.length = 0;
   await h.ask('collab-stop');
-  await until(() => h.events.some((e) => e[0] === 'collab-domain-status' && /was cleared/.test(e[1].text)));
-  assert.strictEqual(fs.readFileSync(log, 'utf8'), 'create route list route run+ run- ');
+  await until(() => h.events.some((e) => e[0] === 'collab-domain-status' && (allowed ? /tunnel and the DNS record of code\.example\.com were deleted/ : /^Sharing on code\.example\.com .*still on your Cloudflare account: .*403: Authentication error/).test(e[1].text)), 'the end of the tunnel');
+  assert.deepStrictEqual(asked, ['GET /zones/Z1/dns_records Bearer KEY', ...allowed ? ['DELETE /zones/Z1/dns_records/R1 Bearer KEY'] : []]);
+  assert.strictEqual(fs.readFileSync(log, 'utf8'), allowed ? 'delete ' : 'run- ');
+  assert.ok(!JSON.stringify(h.events).includes('KEY'));
   await assert.rejects(h.ask('collab-domain', 'x.example.com'), /Start sharing first/);
 });
 

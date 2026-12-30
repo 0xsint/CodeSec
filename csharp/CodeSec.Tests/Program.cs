@@ -14,6 +14,8 @@ using CodeSec.Core.Vix;
 // "vix <folder> [model]" instead asks the real model what comes in, and approves whatever she wants to do. Only for test folders.
 Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+if (Environment.GetEnvironmentVariable("CODESEC_TEST_CLOUDFLARE") is { Length: > 0 } cf) DomainTunnel.UseForTests(cf);
+if (Environment.GetEnvironmentVariable("CODESEC_TEST_CODEX") is { Length: > 0 } settle) GuestCodex.UseForTests(settle);
 if (Environment.GetEnvironmentVariable("CODESEC_TEST_HF") is { Length: > 0 } hf) { HuggingFace.Site = hf; Datasets.UseForTests(hf); }
 
 if (args is ["vix", var root, ..])

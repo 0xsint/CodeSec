@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const dist = path.join(__dirname, 'dist');
+const dist = process.env.CODESEC_DIST || path.join(__dirname, 'dist'); // elsewhere if the CodeSec in dist/win-x64 is running
 const home = path.join(__dirname, '..');
 const publish = (project, rid, out, ...more) => new Promise((yes, no) => {
   const p = cp.spawn('dotnet', ['publish', path.join(__dirname, project), '-c', 'Release', '-r', rid, '--self-contained', '-p:DebugType=none', '-o', out, ...more], { stdio: ['ignore', 'pipe', 'inherit'] });

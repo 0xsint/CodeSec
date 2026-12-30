@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const dist = path.join(__dirname, 'dist');
+const app = path.join(process.env.CODESEC_DIST || dist, 'win-x64'); // what was packed; see publish.js
 const version = /<Version>([^<]+)/.exec(fs.readFileSync(path.join(__dirname, 'Directory.Build.props'), 'utf8'))[1];
 const setup = path.join(dist, `CodeSec-Setup-${version}.exe`);
 const KEY = 'HKCU\\Software\\CodeSec-setup-test';
@@ -70,7 +71,7 @@ test('installs, updates and uninstalls', { skip: process.platform !== 'win32' },
   const crypto = require('crypto');
   const print = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
   const installed = JSON.parse(fs.readFileSync(path.join(folder, 'installed.json'), 'utf8'));
-  for (const f of installed.files.filter((x) => !['Uninstall.exe', 'features.json', 'installed.json'].includes(x))) assert.equal(print(path.join(folder, f)), print(path.join(dist, 'win-x64', f)), f);
+  for (const f of installed.files.filter((x) => !['Uninstall.exe', 'features.json', 'installed.json'].includes(x))) assert.equal(print(path.join(folder, f)), print(path.join(app, f)), f);
 
   // An update takes over what the user has put there, and brings parts that were left out
   fs.writeFileSync(path.join(folder, 'mine.txt'), 'x');
@@ -88,7 +89,7 @@ test('installs, updates and uninstalls', { skip: process.platform !== 'win32' },
   assert.deepEqual(fs.readdirSync(shortcuts), [`CodeSec ${version}.lnk`]);
   assert.ok(!has('bin') && onPath() === '%USERPROFILE%\\x;C:\\y');
   assert.ok(has('server-kit/linux-x64/codesec') && has('mine.txt'));
-  assert.equal(print(path.join(folder, 'preload.js')), print(path.join(dist, 'win-x64/preload.js')));
+  assert.equal(print(path.join(folder, 'preload.js')), print(path.join(app, 'preload.js')));
   assert.ok(!/CodeSecCs|OpenWithList\\CodeSec|Applications\\CodeSec|Classes\\codesec/.test(reg('query', KEY, '/s')));
 
   // A folder with something else in it is not used itself

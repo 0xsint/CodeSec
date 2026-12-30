@@ -16,19 +16,25 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 namespace CodeSec.Core.Share;
 
-/// <summary>Vix, for guests. She has no tools there, so nothing a guest writes to her can open, change or run anything.</summary>
-public interface IGuestVix
+/// <summary>The guest who asks. MayEdit: whether that is so now.</summary>
+public sealed record GuestAsker(string Name, Func<bool> MayEdit);
+
+/// <summary>Vix or Codex, for guests. They have no tools there, so nothing a guest writes to them can open, change or run anything; except that the host may let Codex run a command.</summary>
+public interface IGuestAi
 {
     bool Enabled { get; }
     /// <summary>tell: a part of the answer, by its kind: text, state or note.</summary>
-    Task<string> Ask(string session, string text, (string Name, string Text)? file, Action<string, string> tell, CancellationToken stop);
+    Task<string> Ask(GuestAsker by, string session, string text, (string Name, string Text)? file, Action<string, string> tell, CancellationToken stop);
     void Forget(string session);
 }
+
+/// <summary>What went wrong, in words that a guest may see.</summary>
+public sealed class GuestAiException(string message) : CodeSecException(message);
 
 public sealed record ShareGuest(string Id, string Name, string State, bool ReadOnly);
 
 /// <summary>What the share needs to know. Secrets: the user's own patterns. OnChange: a guest changed something on the disk.</summary>
-public sealed record ShareOptions(string Home, bool ReadOnly, bool Approve, Func<string[]> Secrets, IGuestVix Vix, Action<bool, List<ShareGuest>> OnGuests, Action OnChange, bool Loopback = false);
+public sealed record ShareOptions(string Home, bool ReadOnly, bool Approve, Func<string[]> Secrets, IGuestAi Vix, Action<bool, List<ShareGuest>> OnGuests, Action OnChange, bool Loopback = false, IGuestAi? Codex = null);
 
 /// <summary>
 /// A small web server through which others, on this network or anywhere through a tunnel, see and, if they may, edit the open
@@ -51,6 +57,8 @@ public sealed class ShareServer
         public List<Client> Clients { get; } = [];
         public bool? ReadOnly { get; set; }
     }
+    /// <summary>What one page has going on with Vix, or with Codex.</summary>
+    private sealed class Talk { public string? Session { get; set; } public CancellationTokenSource? Asking { get; set; } }
     /// <summary>One page of a guest. What it is sent waits in a queue, so that a slow one holds up nobody.</summary>
     private sealed class Client(Guest? guest)
     {
@@ -59,8 +67,7 @@ public sealed class ShareServer
         public Guest? Guest => guest;
         public LiveDocs.Peer Peer { get; set; } = null!;
         public CancellationTokenSource Gone { get; } = new();
-        public string? VixSession { get; set; }
-        public CancellationTokenSource? VixAsking { get; set; }
+        public Dictionary<string, Talk> Talks { get; } = [];
         public void Send(object message)
         {
             var bytes = JsonSerializer.SerializeToUtf8Bytes(message, Json);
@@ -428,7 +435,7 @@ public sealed class ShareServer
             me.Peer = live.Connect(me.Send, false, guest?.Name ?? "Guest", guest?.Id, () => OnlyReads(guest));
             clients.Add(me);
             if (guest is not null) { guest.Clients.Add(me); TellGuests(); }
-            me.Send(new { type = "hello", rev, readOnly = OnlyReads(guest), vix = options.Vix.Enabled, colour = me.Peer.Given });
+            me.Send(new { type = "hello", rev, readOnly = OnlyReads(guest), vix = options.Vix.Enabled, codex = options.Codex?.Enabled ?? false, colour = me.Peer.Given });
             writing = me.Write(ws);
         }
         try
@@ -444,11 +451,12 @@ public sealed class ShareServer
                 var m = JsonNode.Parse(message.ToArray());
                 message.SetLength(0);
                 if (m is not JsonObject) continue;
-                switch (m["type"] is JsonValue v && v.TryGetValue<string>(out var type) ? type : "")
+                var type = m["type"] is JsonValue v && v.TryGetValue<string>(out var named) ? named : "";
+                switch (type)
                 {
-                    case "vix-ask": _ = AskVix(me, m); break;
-                    case "vix-stop": lock (gate) me.VixAsking?.Cancel(); break;
-                    case "vix-reset": lock (gate) EndVix(me); break;
+                    case "vix-ask" or "codex-ask": _ = AskAi(me, type[..^4], m); break;
+                    case "vix-stop" or "codex-stop": lock (gate) me.Talks.GetValueOrDefault(type[..^5])?.Asking?.Cancel(); break;
+                    case "vix-reset" or "codex-reset": lock (gate) EndTalk(me, type[..^6]); break;
                     default: lock (gate) live.Receive(me.Peer, m); break;
                 }
             }
@@ -458,7 +466,7 @@ public sealed class ShareServer
         {
             lock (gate)
             {
-                EndVix(me);
+                foreach (var who in me.Talks.Keys.ToArray()) EndTalk(me, who);
                 live.Disconnect(me.Peer);
                 clients.Remove(me);
                 if (me.Guest is { } g) { g.Clients.Remove(me); TellGuests(); }
@@ -468,49 +476,54 @@ public sealed class ShareServer
         }
     }
 
-    /* ---- Vix ---- */
-    private void EndVix(Client c)
+    /* ---- Vix and Codex ---- */
+    private IGuestAi? Ai(string who) => who == "vix" ? options.Vix : options.Codex;
+    private void EndTalk(Client c, string who)
     {
-        if (c.VixSession is not { } session) return;
-        c.VixSession = null;
-        c.VixAsking?.Cancel();
-        options.Vix.Forget(session);
+        if (c.Talks.GetValueOrDefault(who) is not { Session: { } session } talk) return;
+        talk.Session = null;
+        talk.Asking?.Cancel();
+        Ai(who)?.Forget(session);
     }
-    /// <summary>Tells the guests whether she is there, after a setting changed.</summary>
-    public void VixChanged()
+    /// <summary>Tells the guests who of them is there, after a setting changed.</summary>
+    public void AiChanged()
     {
         lock (gate)
-        {
-            var on = options.Vix.Enabled;
-            foreach (var c in clients) { if (!on) EndVix(c); c.Send(new { type = "vix-on", on }); }
-        }
+            foreach (var who in new[] { "vix", "codex" })
+            {
+                var on = Ai(who)?.Enabled ?? false;
+                foreach (var c in clients) { if (!on) EndTalk(c, who); c.Send(new { type = $"{who}-on", on }); }
+            }
     }
-    private async Task AskVix(Client c, JsonNode m)
+    private async Task AskAi(Client c, string who, JsonNode m)
     {
+        var name = who == "vix" ? "Vix" : "Codex";
         static string Text(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
         var id = m["id"]?.DeepClone();
-        void Say(string kind, object? value) => c.Send(new Dictionary<string, object?> { ["type"] = "vix", ["id"] = id, [kind] = value });
-        void Done(string? text, string? error) => c.Send(error is null ? new { type = "vix", id, done = true, text } : new { type = "vix", id, done = true, error });
+        void Say(string kind, object? value) => c.Send(new Dictionary<string, object?> { ["type"] = who, ["id"] = id, [kind] = value });
+        void Done(string? text, string? error) => c.Send(error is null ? new { type = who, id, done = true, text } : new { type = who, id, done = true, error });
         var text = Text(m["text"]).TrimJs();
-        if (!options.Vix.Enabled) { Done(null, "Vix is not available here."); return; }
+        if (Ai(who) is not { Enabled: true } ai) { Done(null, $"{name} is not available here."); return; }
         if (text.Length is 0 or > VixMaxText) { Done(null, $"Write between 1 and {VixMaxText} characters."); return; }
         CancellationTokenSource mine;
+        Talk talk;
         string session;
         lock (gate)
         {
-            if (c.VixAsking is not null) { Done(null, "Vix is still answering your last message."); return; }
-            session = c.VixSession ??= $"guest-{Guid.NewGuid()}";
-            mine = c.VixAsking = CancellationTokenSource.CreateLinkedTokenSource(c.Gone.Token);
+            if (!c.Talks.TryGetValue(who, out talk!)) talk = c.Talks[who] = new();
+            if (talk.Asking is not null) { Done(null, $"{name} is still answering your last message."); return; }
+            session = talk.Session ??= $"guest-{Guid.NewGuid()}";
+            mine = talk.Asking = CancellationTokenSource.CreateLinkedTokenSource(c.Gone.Token);
         }
         var file = m["file"] is JsonObject f && f["text"] is not null ? (Vix.Context.Cut(Text(f["name"]), 300), Vix.Context.Cut(Text(f["text"]), (int)Files.MaxBytes)) : ((string, string)?)null;
         try
         {
-            var said = await options.Vix.Ask(session, text, file, Say, mine.Token);
+            var said = await ai.Ask(new(c.Guest?.Name ?? "Guest", () => { lock (gate) return !OnlyReads(c.Guest); }), session, text, file, Say, mine.Token);
             if (mine.IsCancellationRequested) Done(null, "Stopped."); else Done(said, null);
         }
         // What went wrong may name folders of this computer, so a guest only learns that it did.
-        catch (Exception e) { Done(null, mine.IsCancellationRequested ? "Stopped." : e.Message.Contains("too many questions") ? e.Message : "Vix could not answer."); }
-        finally { lock (gate) c.VixAsking = null; mine.Dispose(); }
+        catch (Exception e) { Done(null, mine.IsCancellationRequested ? "Stopped." : e is GuestAiException ? e.Message : $"{name} could not answer."); }
+        finally { lock (gate) talk.Asking = null; mine.Dispose(); }
     }
 
     /// <summary>

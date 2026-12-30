@@ -265,6 +265,7 @@ public sealed partial class Backend
         claude.Stop();
         StopClaudeTerminal();
         codex.Dispose(); // it starts again when it is needed
+        guestCodex.Rest();
         mcp?.Dispose();
         mcp = null;
     }

@@ -1296,6 +1296,10 @@ function cloudField(id, label, value, placeholder) {
 }
 
 function renderCloud(status) {
+  drawCloud(status);
+  if (portsNow) showPorts(portsNow); // it was in what is drawn anew
+}
+function drawCloud(status) {
   const typed = $('cloud-domain-name') && $('cloud-domain-name').value; // not saved until it is used
   const body = $('cloud-body');
   body.replaceChildren();
@@ -1313,7 +1317,7 @@ function renderCloud(status) {
     roLabel.prepend(roInput);
     body.append(el('p', 'empty', hasInfo ? 'Not sharing yet.' : 'Open a folder (not a single file) first.'), roLabel);
     body.append(cloudField('cloud-port', 'local port', settings && settings.collab.port ? settings.collab.port : '', 'any free port'));
-    body.append(colourBox(), approveBox(), vixGuestsBox(), discordBox());
+    body.append(colourBox(), approveBox(), vixGuestsBox(), codexGuestsBox(), discordBox());
     $('cloud-ngrok').hidden = $('cloud-domain').hidden = true;
     return;
   }
@@ -1338,7 +1342,7 @@ function renderCloud(status) {
   const people = el('div'); people.id = 'cloud-guests';
   const secret = status.secrets || [];
   body.append(el('p', 'tokens', secret.length ? `Kept secret, guests only see the name: ${secret.slice(0, 12).join(', ')}${secret.length > 12 ? ` and ${secret.length - 12} more` : ''}. Settings can add more.` : 'No secret files such as .env found. If you add one, guests only see its name.'));
-  body.append(roLabel2, colourBox(), approveBox(), vixGuestsBox(status), discordBox(), people);
+  body.append(roLabel2, colourBox(), approveBox(), vixGuestsBox(status), codexGuestsBox(status), discordBox(), people);
   showGuests({ readOnly: status.readOnly, list: status.guestList || [] });
   if (status.publicUrl) {
     body.append(linkRow('public (ngrok)', `${status.publicUrl}/?token=${status.token}`), tokenRow(status.publicUrl, status.token));
@@ -1349,11 +1353,146 @@ function renderCloud(status) {
     body.append(el('p', 'tokens', `Cloudflare Tunnel to port ${status.port} on this computer. A new domain can take a few minutes to work everywhere.`));
   } else {
     body.append(cloudField('cloud-domain-name', 'your domain (optional)', typed || (settings && settings.collab.domain) || '', 'code.example.com'));
-    body.append(el('p', 'tokens', `Has to be on your Cloudflare account. "use my domain" adds a DNS record for it there and routes it to port ${status.port} on this computer; the first time, your browser opens to sign in. A name that is already in use is left alone. When you stop sharing or close CodeSec, the route is cleared; the DNS record stays, so you can use the same domain again.`));
+    body.append(el('p', 'tokens', `Has to be on your Cloudflare account. "use my domain" adds a DNS record for it there and routes it to port ${status.port} on this computer; the first time, your browser opens to sign in. A name that is already in use is left alone. When you stop sharing or close CodeSec, ${routed() ? 'the tunnel and its DNS record are deleted from your account again' : 'the route is cleared; the DNS record stays, so you can use the same domain again'}.`));
   }
+  body.append(routesBox());
   $('cloud-ngrok').hidden = false;
   $('cloud-domain').hidden = !!status.domainUrl;
 }
+
+/** For the Cloud tab: the ports of the server that the open project is on. Only the C# version sends this. */
+let portsNow = null;
+const portsTold = new Set(); // the addresses that were already mentioned
+function showPorts(now) {
+  portsNow = now;
+  const urls = now ? now.list.filter((p) => p.url) : [];
+  const fresh = urls.filter((p) => !portsTold.has(p.url));
+  portsTold.clear();
+  for (const p of urls) portsTold.add(p.url);
+  if (fresh.length) $('status').textContent = `Port ${fresh[0].port} of the server is now at ${fresh[0].url}. The Cloud tab has all of them.`;
+  let box = $('cloud-ports');
+  if (!now) { if (box) box.remove(); return; }
+  if (!box) { box = el('section', 'cloud-ports'); box.id = 'cloud-ports'; $('cloud-body').prepend(box); }
+  const act = (label, what, about) => {
+    const b = el('button', '', label); b.setAttribute('aria-label', `${label} port ${about}`);
+    b.onclick = async () => { b.disabled = true; try { const r = await what(); if (r) showPorts(r); } catch (err) { $('cloud-status').textContent = message(err); } finally { b.disabled = false; } };
+    return b;
+  };
+  const label = el('label', '', ' forward the web ports of the server to this computer');
+  const auto = el('input'); auto.type = 'checkbox'; auto.id = 'cloud-ports-auto'; auto.checked = now.on;
+  auto.onchange = async () => { try { showPorts(await api.portsAuto(auto.checked)); settings = await api.settingsGet(); } catch (err) { $('cloud-status').textContent = message(err); } };
+  label.prepend(auto);
+  const rows = now.list.map((p) => {
+    const row = el('div', 'link-row');
+    const name = el('span', 'route', p.here ? `${p.port} → localhost:${p.here}` : String(p.port)); name.title = p.command;
+    row.append(name, el('span', 'tokens', p.problem || (p.command ? p.command.split(' ')[0].split('/').pop() : '')));
+    if (p.url) row.append(act('open', () => api.portsOpen(p.port), p.port));
+    row.append(p.here ? act('close', () => api.portsClose(p.port), p.port) : act('forward', () => api.portsForward(p.port), p.port));
+    return row;
+  });
+  box.replaceChildren(el('h3', '', 'ports on the server'), label,
+    el('p', 'tokens', !now.known ? 'This server does not show which ports are open. It has to run Linux.' : !now.on ? 'Off. Nothing of the server is reachable from here.' : now.list.length ? 'Only this computer can open them.' : 'None of your programs there listens on a port. Start one, and it shows up here.'), ...rows);
+}
+if (api.onRemotePorts) api.onRemotePorts(showPorts);
+
+/** Whether the tunnel can have other addresses too. Only the C# version can. */
+const routed = () => !!settings && Array.isArray(settings.collab.routes);
+/** For the Cloud tab: other names that the tunnel to the user's domain leads elsewhere, such as to a site that is being made. */
+function routesBox() {
+  if (!routed()) return '';
+  const box = el('details', 'cloud-routes'); box.id = 'cloud-routes'; box.open = settings.collab.routes.length > 0;
+  const list = el('div');
+  const note = el('p', 'tokens'); note.setAttribute('role', 'status');
+  const form = el('form', 'link-row');
+  const field = (label, placeholder) => { const i = el('input'); i.type = 'text'; i.placeholder = placeholder; i.spellcheck = false; i.setAttribute('aria-label', label); return i; };
+  const host = field('Address', 'app.example.com');
+  const service = field('Port, or address it leads to', '5173');
+  const add = el('button', '', 'add'); add.type = 'submit';
+  form.append(host, el('span', '', '→'), service, add);
+  const show = (routes) => {
+    list.replaceChildren(...routes.map((r) => {
+      const row = el('div', 'link-row');
+      const remove = el('button', '', 'remove'); remove.type = 'button'; remove.setAttribute('aria-label', `remove ${r.host}`);
+      remove.onclick = () => change(() => api.tunnelRouteRemove(r.host));
+      row.append(el('span', 'route', `${r.host} → ${r.service}`), el('span', 'tokens', r.live ? 'live' : r.problem ? 'not working' : 'when you use your domain'), remove);
+      if (!r.problem) return row;
+      const both = el('div'); both.append(row, el('p', 'tokens', r.problem));
+      return both;
+    }));
+  };
+  const change = async (what) => {
+    add.disabled = true; note.textContent = 'one moment…';
+    try {
+      const routes = await what();
+      if (routes) { show(routes); settings = await api.settingsGet(); }
+      note.textContent = '';
+      return !!routes;
+    } catch (err) { note.textContent = message(err); return false; } finally { add.disabled = false; }
+  };
+  form.onsubmit = async (e) => { e.preventDefault(); if (await change(() => api.tunnelRouteAdd(host.value, service.value))) host.value = service.value = ''; };
+  box.append(el('summary', '', 'other addresses through the tunnel'),
+    el('p', 'tokens', 'Lead more names of your Cloudflare domain to something else that runs here, such as a site you are making. They work while you share on your own domain. Anyone can open them, without an access code.'), list, form, note);
+  api.tunnelRoutes().then(show, (err) => { note.textContent = message(err); });
+  return box;
+}
+
+/** For the Cloud tab: whether guests may talk to Codex. Only the C# version has it. */
+function codexGuestsBox(status) {
+  if (!settings || !settings.codex || settings.codex.guests === undefined) return '';
+  const whole = el('div', 'ai-part');
+  const label = el('label', '', ' let guests chat with Codex (sent to OpenAI, on your ChatGPT plan)');
+  label.style.display = 'block';
+  const box = el('input'); box.type = 'checkbox'; box.id = 'cloud-codex'; box.checked = settings.codex.guests;
+  const note = el('p', 'tokens'); note.id = 'cloud-codex-note'; note.setAttribute('role', 'status');
+  if (status && status.codex === false) {
+    box.disabled = true; box.checked = false;
+    label.textContent = ' guests cannot chat with Codex, because this project is on a server';
+  } else if (box.checked) api.codexGuestsState().then(showCodexGuests, () => {});
+  box.onchange = async () => {
+    box.disabled = true;
+    try { const now = await api.codexGuests(box.checked); settings = await api.settingsGet(); showCodexGuests(now); }
+    catch (err) { box.checked = false; note.textContent = message(err); }
+    finally { box.disabled = false; }
+  };
+  label.prepend(box);
+  whole.append(label, note);
+  if (settings.codex.guestCommands === undefined || box.disabled) return whole;
+  const runs = el('label', '', ' let it ask me to run commands for guests who can edit (you see each one first)');
+  runs.style.display = 'block'; runs.style.marginLeft = '22px'; runs.id = 'cloud-codex-runs'; runs.hidden = !box.checked;
+  const run = el('input'); run.type = 'checkbox'; run.id = 'cloud-codex-commands'; run.checked = settings.codex.guestCommands;
+  run.onchange = async () => {
+    run.disabled = true;
+    try { run.checked = await api.codexGuestsCommands(run.checked); settings = await api.settingsGet(); }
+    catch (err) { run.checked = !run.checked; note.textContent = message(err); } finally { run.disabled = false; }
+  };
+  runs.prepend(run);
+  whole.append(runs);
+  return whole;
+}
+function showCodexGuests({ on, ready, error }) {
+  if (!$('cloud-codex')) return;
+  $('cloud-codex').checked = on;
+  if ($('cloud-codex-runs')) $('cloud-codex-runs').hidden = !on;
+  const note = $('cloud-codex-note');
+  note.replaceChildren(!on ? '' : error || (ready ? 'Guests can chat with Codex.' : 'Finish signing in to Codex in your browser. Guests see it once you have. '));
+  if (!on || ready) return;
+  const again = el('button', '', 'sign in');
+  again.onclick = () => api.codexGuests(true).then(showCodexGuests, (err) => { note.textContent = message(err); });
+  note.append(again);
+}
+if (api.onCodexGuests) api.onCodexGuests(showCodexGuests);
+/** Codex wants to run something for a guest: asks over any tab. Nothing runs without a click here. */
+function showRunAsk({ id, name, command, folder, gone }) {
+  const old = document.getElementById(`run-ask-${id}`);
+  if (old) old.remove();
+  if (gone) return;
+  const card = el('div', 'join-ask run-ask'); card.id = `run-ask-${id}`; card.setAttribute('role', 'alertdialog'); card.setAttribute('aria-label', 'Codex wants to run a command');
+  const button = (label, yes) => { const b = el('button', '', label); b.onclick = () => { card.remove(); api.codexGuestsAnswer(id, yes); }; return b; };
+  const pre = el('pre', '', command); pre.tabIndex = 0;
+  card.append(el('p', '', `For the guest "${name}", Codex wants to run this on your computer:`), pre, el('p', 'tokens', `In ${folder}. What it prints goes to the guest and to OpenAI.`), button('run it', true), button("don't run", false));
+  $('join-asks').append(card);
+}
+if (api.onCodexGuestsAsk) api.onCodexGuestsAsk(showRunAsk);
 
 /** Tells the others which colour this person's cursor has. Only the C# version has the setting. */
 function tellColour() { if (liveOn && settings && settings.collab.colour !== undefined) api.collabLiveSend({ type: 'colour', colour: settings.collab.colour || null }); }
@@ -1405,7 +1544,7 @@ let liveNow = []; // everybody connected, and the file and line their cursor is 
 function showGuests({ list }) {
   const decide = (g, allow) => api.collabGuest(g.id, allow).catch((err) => { $('status').textContent = message(err); });
   const button = (label, run) => { const b = el('button', '', label); b.onclick = run; return b; };
-  $('join-asks').replaceChildren(...list.filter((g) => g.state === 'waiting').map((g) => {
+  $('join-asks').replaceChildren(...$('join-asks').querySelectorAll('.run-ask'), ...list.filter((g) => g.state === 'waiting').map((g) => {
     const card = el('div', 'join-ask');
     card.append(el('p', '', `Someone calling themselves "${g.name}" wants to join. They will be able to ${g.readOnly ? 'view' : 'view and edit'} this project.`), button('let in', () => decide(g, true)), button('turn away', () => decide(g, false)));
     return card;
@@ -1484,6 +1623,7 @@ function discordBox() {
 }
 
 async function loadCloud() {
+  if (settings && settings.remote) api.portsState().then(showPorts, () => {});
   try { renderCloud(await api.collabStatus()); } catch (err) { $('cloud-status').textContent = message(err); }
 }
 $('cloud-share').onclick = async () => {
@@ -2188,6 +2328,9 @@ const SCHEMA = [
   { title: 'Claude (online)', ai: true, fields: [
     { key: 'claude.enable', label: 'enable', type: 'bool', hint: 'sends your messages and the files Claude reads to Anthropic' },
     { key: 'claude.model', label: 'model', type: 'text', hint: 'empty = default; otherwise e.g. opus, sonnet, haiku or a full model name' },
+  ] },
+  { title: 'Projects on a server', only: 'remote', fields: [ // only the C# version has it
+    { key: 'remote.forwardPorts', label: 'forward web ports', type: 'bool', hint: 'a web server that you start there can be opened at a port of this computer, by nobody else. The Cloud tab lists them' },
   ] },
   { title: 'Codex (online)', ai: true, only: 'codex', fields: [ // only the C# version has it
     { key: 'codex.enable', label: 'enable', type: 'bool', hint: 'sends your messages and the files Codex reads to OpenAI' },

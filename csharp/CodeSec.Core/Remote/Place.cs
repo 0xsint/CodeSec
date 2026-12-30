@@ -62,7 +62,8 @@ public abstract class Place(string id) : IDisposable
     public virtual Task<IRemoteShell> Shell(int cols, int rows, string? command, Action<string> onData, Action<int> onExit) => throw NoPrograms();
     /// <summary>A connection to a port that only that machine itself can reach.</summary>
     /// <param name="bin">CodeSec's command over there.</param>
-    public virtual Task<(Stream In, Stream Out)> Tunnel(int port, string bin) => throw NoPrograms();
+    /// <param name="six">It only listens on the loopback address of IPv6, as some servers for "localhost" do.</param>
+    public virtual Task<(Stream In, Stream Out)> Tunnel(int port, string bin, bool six = false) => throw NoPrograms();
     public abstract void Dispose();
 
     /// <summary>An argument for a shell over there.</summary>

@@ -41,7 +41,7 @@ public sealed partial class Backend
 
     /* ---- Vix, for guests ---- */
     /// <summary>A conversation for each guest. All of them wait in one line, so that the graphics card has one question at a time.</summary>
-    private sealed class GuestVix(Backend b) : IGuestVix
+    private sealed class GuestVix(Backend b) : IGuestAi
     {
         private const int MaxWaiting = 10;
         private readonly ConcurrentDictionary<string, Assistant> talks = [];
@@ -55,11 +55,11 @@ public sealed partial class Backend
         {
             if (Environment.TickCount64 - looked < 10_000) return;
             looked = Environment.TickCount64;
-            _ = Task.Run(async () => { var was = there; there = (await b.vix.Status()).Ready; if (was != there) b.sharing?.Server?.VixChanged(); });
+            _ = Task.Run(async () => { var was = there; there = (await b.vix.Status()).Ready; if (was != there) b.sharing?.Server?.AiChanged(); });
         }
-        public async Task<string> Ask(string session, string text, (string Name, string Text)? file, Action<string, string> tell, CancellationToken stop)
+        public async Task<string> Ask(GuestAsker by, string session, string text, (string Name, string Text)? file, Action<string, string> tell, CancellationToken stop)
         {
-            if (Interlocked.Increment(ref waiting) > MaxWaiting) { Interlocked.Decrement(ref waiting); throw new CodeSecException("Vix has too many questions waiting. Try again in a moment."); }
+            if (Interlocked.Increment(ref waiting) > MaxWaiting) { Interlocked.Decrement(ref waiting); throw new GuestAiException("Vix has too many questions waiting. Try again in a moment."); }
             try
             {
                 if (line.CurrentCount == 0) tell("state", "waiting");
@@ -105,7 +105,7 @@ public sealed partial class Backend
                 var (readOnly, approve) = ((bool?)a[0]?["readOnly"] ?? true, settings.On("collab", "approve"));
                 if (!window.Ask("Start sharing this project?", $"{(approve ? "Whoever you let in" : "Anyone with the link and the access code")} will be able to {(readOnly ? "view" : "view and edit")} files under:\n{root}\n\nWhat is in secret files such as .env and private keys is not shared.\n\n"
                     + $"{(this.server ? "The files are shared from the server, through this computer." : "This starts a small web server on your machine for them to connect to.")} It is reachable from this network immediately, and from the internet too if you add a public link (ngrok, or your own domain) next.", "Start sharing")) return null;
-                var server = new ShareServer(root, new(window.Home, readOnly, approve, () => settings.Now["collab"]?["secrets"] is JsonArray s ? [.. s.Select(S)] : [], guestVix, OnGuests, () => { if (sharing?.Root == root && open is { } o) OpenTarget(o.Root, o.Only, true); }, this.server));
+                var server = new ShareServer(root, new(window.Home, readOnly, approve, () => settings.Now["collab"]?["secrets"] is JsonArray s ? [.. s.Select(S)] : [], guestVix, OnGuests, () => { if (sharing?.Root == root && open is { } o) OpenTarget(o.Root, o.Only, true); }, this.server, guestCodex));
                 await server.Start(this.server ? 0 : port ?? (int?)settings.Now["collab"]?["port"] ?? 0);
                 var mine = new Session(server, root);
                 mine.Host = server.ConnectHost(m => window.Send("collab-live", m)); // the host's own editor joins like any guest
@@ -142,6 +142,8 @@ public sealed partial class Backend
             // Two windows would use the same tunnel, and Cloudflare would send guests to either project. The system lets go of this after a crash.
             try { domainClaim = new(Path.Combine(window.Data, "domain.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException) { return new { error = "Another CodeSec window is sharing on your domain. Stop sharing there first, or use a public link (ngrok) here." }; }
+            var others = Routes;
+            if (others.Any(r => r.Host == domain)) { domainClaim.Dispose(); domainClaim = null; return new { error = $"{domain} is one of the other addresses of the tunnel. Remove it there first, or use another name." }; }
             settings.Set("collab", "domain", domain);
             DomainTunnel tunnel = null!;
             tunnel = mine.Domain = new(Path.Combine(window.Data, "cloudflared"), domain, mine.Port, settings.Text("collab", "cloudflaredCommand"),
@@ -151,17 +153,28 @@ public sealed partial class Backend
                     if (mine.Domain != tunnel) return;
                     (mine.Domain, mine.DomainUrl) = (null, null);
                     ShowOnDiscord();
-                    _ = ClearRoute(tunnel, $"cloudflared stopped, so {domain} no longer works. ");
-                });
-            try { mine.DomainUrl = await tunnel.Start(); ShowOnDiscord(); return new { domainUrl = mine.DomainUrl }; }
+                    _ = EndDomain(tunnel, $"cloudflared stopped, so {domain} no longer works. ");
+                }, others);
+            try { mine.DomainUrl = await tunnel.Start(); if (!Routes.SequenceEqual(others)) await tunnel.Change(Routes); ShowOnDiscord(); return new { domainUrl = mine.DomainUrl }; }
             catch (CodeSecException e)
             {
                 if (tunnel.Stopped) return new { stopped = true };
                 if (mine.Domain == tunnel) mine.Domain = null;
-                await ClearRoute(tunnel);
+                await EndDomain(tunnel);
                 return new { error = e.Message };
             }
         });
+
+        On("tunnel-routes", _ => ShowRoutes());
+        On("tunnel-route-add", async a =>
+        {
+            var r = DomainTunnel.Route.Of(S(a[0]), S(a[1]));
+            if (sharing is { Domain: not null } && r.Host == settings.Text("collab", "domain")) throw new CodeSecException($"{r.Host} is the address of the shared project.");
+            if (Routes.Any(x => x.Host == r.Host)) throw new CodeSecException($"{r.Host} is in the list already. Remove it first to change where it leads.");
+            if (!window.Ask($"Put {r.Service} on the internet?", $"While you share on your own domain, https://{r.Host} will lead to {r.Service}.\n\nAnyone who knows or guesses that address can open it. CodeSec does not ask you about them, and there is no access code: what runs there has to protect itself.", "Add it")) return null;
+            return await SetRoutes([.. Routes, r]);
+        });
+        On("tunnel-route-remove", async a => await SetRoutes([.. Routes.Where(r => r.Host != S(a[0]))]));
 
         On("join-link", _ => { var link = askedToJoin; askedToJoin = null; return link is null ? null : new { link }; });
         On("join-start", async a => { await Join(S(a[0]), S(a[1])); return null; });
@@ -181,8 +194,32 @@ public sealed partial class Backend
     private object? ShareStatus() => sharing is not { Server: { } there } s ? null : new
     {
         guests = there.Connected, guestList = there.Guests, port = there.Port, token = there.Token, askToken = there.AskToken, readOnly = there.ReadOnly, secrets = there.SecretFiles,
-        vix = true, lan = ShareServer.LanAddress(), publicUrl = s.PublicUrl, domainUrl = s.DomainUrl,
+        vix = true, codex = true, lan = ShareServer.LanAddress(), publicUrl = s.PublicUrl, domainUrl = s.DomainUrl,
     };
+    /// <summary>The other names that the tunnel to the user's domain has.</summary>
+    private List<DomainTunnel.Route> Routes
+    {
+        get
+        {
+            var all = new List<DomainTunnel.Route>();
+            foreach (var r in settings.Now["collab"]?["routes"] as JsonArray ?? [])
+                try { if (r is JsonObject && DomainTunnel.Route.Of(S(r["host"]), S(r["service"])) is var one && all.All(x => x.Host != one.Host)) all.Add(one); } catch (CodeSecException) { /* not made here */ }
+            return all;
+        }
+    }
+    private object ShowRoutes()
+    {
+        var tunnel = sharing is { DomainUrl: not null } s ? s.Domain : null;
+        return Routes.Select(r => new { host = r.Host, service = r.Service, live = tunnel is not null && tunnel.Problem(r.Host) is null, problem = tunnel?.Problem(r.Host) }).ToArray();
+    }
+    private async Task<object?> SetRoutes(List<DomainTunnel.Route> next)
+    {
+        var before = Routes;
+        void Save(List<DomainTunnel.Route> all) => settings.Set("collab", "routes", new JsonArray([.. all.Select(r => (JsonNode)new JsonObject { ["host"] = r.Host, ["service"] = r.Service })]));
+        Save(next);
+        if (sharing is { DomainUrl: not null, Domain: { } tunnel }) try { await tunnel.Change(next); } catch { Save(before); throw; }
+        return ShowRoutes();
+    }
     private string? farToken;
     /// <summary>A share of a project that is elsewhere, reachable at a port of this computer.</summary>
     private async Task<object?> ShareHere(RemoteProject r, JsonNode? status)
@@ -197,6 +234,7 @@ public sealed partial class Backend
         farToken = (string?)s["askToken"];
         ShowOnDiscord();
         s = (JsonObject)s.DeepClone();
+        s["codex"] = false;
         (s["vix"], s["port"], s["lan"], s["publicUrl"], s["domainUrl"]) = (false, sharing.Port, ShareServer.LanAddress(), sharing.PublicUrl, sharing.DomainUrl);
         return s;
     }
@@ -205,7 +243,7 @@ public sealed partial class Backend
         if (sharing is not { Way: { } way } s) return;
         sharing = null;
         s.Ngrok?.Stop();
-        if (s.Domain is { } tunnel) { s.Domain = null; _ = ClearRoute(tunnel); }
+        if (s.Domain is { } tunnel) { s.Domain = null; _ = EndDomain(tunnel); }
         way.Dispose();
         ShowOnDiscord();
     }
@@ -229,8 +267,9 @@ public sealed partial class Backend
         sharing = null;
         AskToSave(s, tabsStay);
         s.Ngrok?.Stop();
-        if (s.Domain is { } tunnel) { s.Domain = null; _ = ClearRoute(tunnel); }
+        if (s.Domain is { } tunnel) { s.Domain = null; _ = EndDomain(tunnel); }
         if (s.Server is { } there) await there.Close();
+        guestCodex.Rest();
         window.Send("collab-live", new { type = "stopped" });
         window.Send("collab-guests", new { readOnly = true, list = Array.Empty<object>() });
         ShowOnDiscord();
@@ -247,15 +286,23 @@ public sealed partial class Backend
     /// <summary>Just before the window closes, while it can still ask.</summary>
     public void Closing() { if (sharing is { } s) AskToSave(s, false); }
 
-    /// <summary>Stops a tunnel and clears its route to the domain. Never fails; the Cloud tab shows how it went.</summary>
-    private Task ClearRoute(DomainTunnel tunnel, string why = "")
+    /// <summary>Stops a tunnel and deletes it and its DNS record at Cloudflare. Never fails; the Cloud tab shows how it went.</summary>
+    private Task EndDomain(DomainTunnel tunnel, string why = "")
     {
         void Tell(string text) => window.Send("collab-domain-status", new { text = why + text, ended = why != "" });
         async Task Clear()
         {
-            Tell("clearing the route to your domain…");
-            try { Tell(await tunnel.ClearRoute() is { } domain ? $"The route to {domain} was cleared. Its DNS record is kept, so you can use it again." : ""); }
-            catch (Exception e) { Tell($"Sharing on your domain has stopped, but Cloudflare may still list its route: {e.Message}"); }
+            Tell("deleting the tunnel and its DNS record at Cloudflare…");
+            try
+            {
+                Tell(await tunnel.Remove() switch
+                {
+                    null => "",
+                    { Problem: null } gone => $"The tunnel and the DNS record of {gone.Host} were deleted at Cloudflare. Sharing there again makes new ones.",
+                    var left => $"Sharing on {left.Host} has stopped, but its tunnel is still on your Cloudflare account: {left.Problem} You can delete the DNS record and the tunnel in the Cloudflare dashboard, or leave them for the next time.",
+                });
+            }
+            catch (Exception e) { Tell($"Sharing on your domain has stopped, but the tunnel may still be on your Cloudflare account: {e.Message}"); }
             domainClaim?.Dispose();
             domainClaim = null;
         }
@@ -355,10 +402,11 @@ public sealed partial class Backend
     /// <summary>What a changed setting means for a share.</summary>
     private void SharingSettings(string secretsBefore)
     {
+        ports?.Apply();
         if (sharing?.Server is { } s)
         {
             s.SetApprove(settings.On("collab", "approve"));
-            s.VixChanged();
+            s.AiChanged();
             if (SecretRules != secretsBefore) s.SecretsChanged();
         }
         ApplyDiscord();
