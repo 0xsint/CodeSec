@@ -119,9 +119,9 @@ public sealed class ContainerPlace(string id, string file, Func<bool, string[]> 
         async Task<int> Ended() { await p.WaitForExitAsync(); lock (children) children.Remove(p); return p.ExitCode; }
         return Task.FromResult(new RemoteProcess(p.StandardInput.BaseStream, p.StandardOutput.BaseStream, p.StandardError.BaseStream, Ended(), () => Kill(p)));
     }
-    public override async Task<(Stream In, Stream Out)> Tunnel(int port, string bin)
+    public override async Task<(Stream In, Stream Out)> Tunnel(int port, string bin, bool six = false)
     {
-        var p = await Start($"exec {Quote(bin)} relay --port {port}");
+        var p = await Start($"exec {Quote(bin)} relay --port {port}{(six ? " --six" : "")}");
         _ = Follow(p.Err, _ => { });
         return (p.In, p.Out);
     }

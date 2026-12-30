@@ -46,7 +46,7 @@ public sealed class SshPlace(SshProfile profile, string password, string passphr
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
     private readonly SemaphoreSlim connecting = new(1);
     private readonly Lock forwarding = new();
-    private readonly Dictionary<int, ForwardedPortLocal> forwards = [];
+    private readonly Dictionary<(int, bool), ForwardedPortLocal> forwards = [];
     private SftpClient? files;
     private SshClient? programs;
     private volatile bool closed;
@@ -249,19 +249,19 @@ public sealed class SshPlace(SshProfile profile, string password, string passphr
     }
 
     /// <summary>The library makes a port of the server one of this computer, on its loopback address.</summary>
-    public override async Task<(Stream In, Stream Out)> Tunnel(int port, string bin)
+    public override async Task<(Stream In, Stream Out)> Tunnel(int port, string bin, bool six = false)
     {
         var client = await Programs();
         ForwardedPortLocal? at;
         lock (forwarding)
         {
-            if (!forwards.TryGetValue(port, out at))
+            if (!forwards.TryGetValue((port, six), out at))
             {
-                at = new("127.0.0.1", 0, "127.0.0.1", (uint)port);
+                at = new("127.0.0.1", 0, six ? "::1" : "127.0.0.1", (uint)port);
                 at.Exception += (_, _) => { /* that connection ends, which its user sees */ };
                 client.AddForwardedPort(at);
                 try { at.Start(); } catch (Exception e) when (e is SshException or SocketException or InvalidOperationException) { throw Friendly(e); }
-                forwards[port] = at;
+                forwards[(port, six)] = at;
             }
         }
         var socket = new TcpClient();

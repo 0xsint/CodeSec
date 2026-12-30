@@ -285,9 +285,10 @@ public sealed class PortForward : IDisposable
         throw new CodeSecException("The server does not allow SSH tunnels.");
     }
 
-    public static async Task<PortForward> Open(Func<Task<(Stream In, Stream Out)>> tunnel, int here, bool network)
+    /// <param name="probe">Finds out first whether the way is open. Only for a web server.</param>
+    public static async Task<PortForward> Open(Func<Task<(Stream In, Stream Out)>> tunnel, int here, bool network, bool probe = true)
     {
-        await Probe(tunnel);
+        if (probe) await Probe(tunnel);
         var listener = network ? TcpListener.Create(here) : new TcpListener(IPAddress.Loopback, here);
         try { listener.Start(); }
         catch (SocketException e)

@@ -408,12 +408,19 @@ body.no-vix .vix-part { display: none !important; } /* Vix hidden in Settings */
 .gen-file-row { padding: 2px 0; }
 .gen-file-row label { display: flex; align-items: center; gap: 8px; font-family: monospace; font-size: 12.5px; }
 #cloud-body .link-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+#cloud-ports { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+#cloud-ports h3 { margin: 0 0 6px; font-size: 13px; }
+#cloud-ports label { display: block; }
+.link-row .route { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cloud-routes { margin: 12px 0; }
+.cloud-routes summary { cursor: pointer; }
 #cloud-body .link-row input { flex: 1; background: var(--deep); }
 #cloud-body .link-row input[type=color] { flex: none; width: 44px; min-width: 0; height: 28px; padding: 2px; cursor: pointer; }
 #join-asks { position: fixed; top: 12px; right: 12px; width: min(380px, 90vw); z-index: 40; }
 .join-ask { margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--yellow); border-radius: 4px; background: var(--ask-bg); box-shadow: 0 6px 20px rgba(0, 0, 0, .4); }
 .join-ask p { margin: 0 0 8px; color: var(--strong); overflow-wrap: anywhere; }
 .join-ask button { margin-right: 6px; }
+.run-ask pre { margin: 0 0 8px; padding: 6px 8px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--deep); border: 1px solid var(--line); border-radius: 4px; color: var(--strong); }
 #cloud-guests .guest { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 #cloud-guests button { font-size: 11.5px; padding: 1px 8px; }
 #cloud-guests .guest { flex-wrap: wrap; }

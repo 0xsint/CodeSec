@@ -155,6 +155,23 @@ public sealed partial class Backend
     private async Task<string> ReadAny(string rel) => IsServerFile(rel) ? await ReadServerFile(rel, false) : remote is { } r && !outside.Contains(rel) ? S(await r.Invoke("read", rel)) : ProjectFiles.ReadText(FileOf(rel));
     private string FullName(string rel) => outside.Contains(rel) || IsServerFile(rel) ? rel : remote is { } r ? $"{r.Label}/{rel}" : FileOf(rel);
 
+    /* ---------------- the ports of a server ---------------- */
+    private RemotePorts? ports;
+    private object? ShowPorts() => remote is not { } r ? null : new
+    {
+        on = settings.On("remote", "forwardPorts"), known = ports?.Known ?? true, server = r.Id,
+        list = (ports?.State ?? []).Select(p => new { port = p.Number, command = p.Command, web = p.Web, here = p.Here, url = p.Web && p.Here is { } h ? $"http://localhost:{h}" : null, problem = p.Problem }),
+    };
+    private void TellPorts() => window.Send("remote-ports", ShowPorts());
+    private void Ports()
+    {
+        On("ports-state", _ => ShowPorts());
+        On("ports-auto", a => { settings.Set("remote", "forwardPorts", a[0]?.GetValueKind() == JsonValueKind.True); ports?.Apply(); return ShowPorts(); });
+        On("ports-forward", async a => { if (ports is { } p) await p.Forward((int)a[0]!); return ShowPorts(); });
+        On("ports-close", a => { ports?.Close((int)a[0]!); return ShowPorts(); });
+        Do("ports-open", a => { if (ports?.State.Find(p => p.Number == (int)a[0]!) is { Web: true, Here: { } here }) window.Open($"http://localhost:{here}"); });
+    }
+
     /* ---------------- a project on a server ---------------- */
     private async Task OpenRemote(string id, string root, string bin)
     {
@@ -176,6 +193,10 @@ public sealed partial class Backend
             throw;
         }
         RemoteScans(next, true);
+        ports?.Dispose();
+        RemotePorts mine = null!;
+        mine = ports = new(() => next.Connection, next.Bin, () => settings.On("remote", "forwardPorts"), () => { if (ports == mine && remote == next) TellPorts(); });
+        mine.Apply();
     }
     private void RemoteScans(RemoteProject r, bool changed)
     {
@@ -198,10 +219,13 @@ public sealed partial class Backend
     private async Task LeaveRemote()
     {
         if (remote is not { } old) return;
+        ports?.Dispose();
+        ports = null;
         StopThere();
         await old.DisposeAsync();
         EndRemoteShare();
         if (remote == old) (remote, open) = (null, null);
+        TellPorts();
     }
     /// <summary>Ends all that belongs to the open project of this computer.</summary>
     private void CloseProject()

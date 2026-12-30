@@ -64,12 +64,13 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
     /* ---------------- The program ---------------- */
 
     /// <summary>Starts it on this computer.</summary>
-    public static RemoteProcess Here(string file, string[] before)
+    public static RemoteProcess Here(string file, string[] before, string? profile = null)
     {
         var info = new ProcessStartInfo(file, [.. before, "app-server"])
         {
             CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), // not the project
         };
+        if (profile is not null) (info.Environment["CODEX_HOME"], info.WorkingDirectory) = (profile, profile);
         Process p;
         try { p = Process.Start(info)!; } catch (System.ComponentModel.Win32Exception e) { throw new CodeSecException($"Could not start Codex: {e.Message}"); }
         async Task<int> Done() { await p.WaitForExitAsync(); return p.ExitCode; }
@@ -80,7 +81,7 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
     private sealed class Refused(string message) : CodeSecException(message);
 
     /// <summary>The running program: questions with their answers, both ways.</summary>
-    private sealed class Line
+    internal sealed class Line
     {
         private readonly RemoteProcess process;
         private readonly StreamWriter input;
@@ -151,6 +152,7 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
         }
         public void Tell(string method) => Write(new() { ["method"] = method });
         public void Reply(JsonNode id, JsonObject result) => Write(new() { ["id"] = id.DeepClone(), ["result"] = result });
+        public void Reply(JsonNode id, JsonNode result) => Write(new() { ["id"] = id.DeepClone(), ["result"] = result });
         public void Refuse(JsonNode id, string why) => Write(new() { ["id"] = id.DeepClone(), ["error"] = new JsonObject { ["code"] = -32601, ["message"] = why } });
         public void End()
         {

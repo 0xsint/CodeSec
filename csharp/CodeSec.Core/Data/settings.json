@@ -52,6 +52,7 @@
   "ghCommand": "gh",
   "cloudflaredCommand": "cloudflared",
   "domain": "",
+  "routes": [],
   "port": 0,
   "approve": true,
   "secrets": [],
@@ -96,8 +97,13 @@
   "enable": false,
   "model": ""
  },
+ "remote": {
+  "forwardPorts": true
+ },
  "codex": {
   "enable": false,
+  "guestCommands": false,
+  "guests": false,
   "model": ""
  },
  "lint": {

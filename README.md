@@ -14,6 +14,9 @@ CodeSec finds vulnerable code in a project, explains the risk and offers fixes. 
 - **Usage meters** (C# version): the Claude Code and Codex chats show how much of your plan's limits is used and when they reset, and the Claude chat what your API key costs, estimated. The numbers come from the programs themselves.
 - **Slash commands** (C# version): a / lists what each chat can do. For Claude Code these are its own commands, with yours and your skills; for Codex also its skills.
 - **Claude Code and Codex on a server** (C# version): for a project opened over SSH, both run there, with the sign-in they have there.
+- **Ports of a server** (C# version): when you start a web server in a project opened over SSH or in a container, it can be opened at `localhost` here. The Cloud tab lists the ports, and has the switch to turn this off.
+- **Your own domain** (C# version): the Cloudflare tunnel can lead more addresses to other things that run here. When sharing stops, the tunnel and its DNS records are deleted from your account.
+- **Codex for guests** (C# version): off until you turn it on in the Cloud tab. Guests chat with it in their browser, on your ChatGPT plan. It has its own sign-in and no access to your files. If you also turn on commands, it can ask to run one in the project; you see each command first, and it only runs if you click "run it".
 - **VixCode account (optional)**: upload a project, without the files you exclude, and download it on another computer.
 
 All AI is off until you turn it on in the settings.

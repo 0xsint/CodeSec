@@ -45,6 +45,27 @@ inWindow(async ({ js, shot, app, project }) => {
     const page = await fetch(`http://127.0.0.1:${now.port}/?token=${now.token}`);
     assert.ok(page.status === 200 && (await page.text()).includes('cursorColour'));
     await shot(`s-${name}`);
+    if (typed) {
+      // The other addresses of the tunnel, with the question of Windows; and a port of a server, as the backend would tell of it.
+      await js("document.getElementById('cloud-routes').open = true; (() => { const [h, s] = document.querySelectorAll('#cloud-routes input'); h.value = 'App.example.com'; s.value = '5173'; document.querySelector('#cloud-routes form').requestSubmit(); })()");
+      const about = await yes(app.pid);
+      assert.match(about, /Put http:\/\/localhost:5173 on the internet\?[^]*https:\/\/app\.example\.com/);
+      await until(() => js("/app.example.com → http:..localhost:5173/.test(document.getElementById('cloud-routes').textContent)"), 'the address');
+      await js("showPorts({ on: true, known: true, server: 'me@there', list: [{ port: 5173, command: 'node vite', web: true, here: 5173, url: 'http://localhost:5173', problem: null }, { port: 5432, command: '/usr/bin/postgres -D x', web: false, here: null, url: null, problem: null }] })");
+      assert.match(await js("document.getElementById('cloud-ports').textContent"), /5173 → localhost:5173node *openclose5432postgres *forward/);
+      assert.ok(await js("!!document.getElementById('cloud-codex')"));
+      // What Codex wants to run for a guest, as the backend would ask.
+      assert.ok(await js("document.getElementById('cloud-codex-runs').hidden && !document.getElementById('cloud-codex-commands').checked"));
+      await js("showRunAsk({ id: 5, name: 'Kim', command: 'npm test\\n<b>x</b>', folder: 'C:/work/site' }); showGuests({ list: [] })");
+      assert.match(await js("document.getElementById('run-ask-5').textContent"), /guest "Kim", Codex wants to run this on your computer:npm test\n<b>x<\/b>In C:\/work\/site/);
+      await shot('s-run');
+      await js("[...document.querySelectorAll('#run-ask-5 button')].find((b) => b.textContent === \"don't run\").click()");
+      assert.ok(await js("!document.getElementById('run-ask-5')"));
+      await shot('s-more');
+      await js("document.getElementById('cloud-routes').scrollIntoView()"); await shot('s-routes');
+      await js("showPorts(null); [...document.querySelectorAll('#cloud-routes button')].find((b) => b.textContent === 'remove').click()");
+      await until(() => js("!document.querySelector('#cloud-routes .route')"), 'the end of the address');
+    }
     await js("document.getElementById('cloud-share').click()");
     await until(() => js("document.getElementById('cloud-share').textContent === 'start sharing'"), 'the end of it');
   }

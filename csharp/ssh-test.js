@@ -156,6 +156,57 @@ test('ssh', opt, async (all) => {
       for (let i = 0; i < 60; i++) { try { await s.there('pgrep', '-f', 'app-server'); await wait(100); } catch { break; } }
       await assert.rejects(s.there('pgrep', '-f', 'app-server'), 'nothing of it stays behind');
     }),
+    all.test('ports: a web server that is slow at first is opened here all the same', async (t) => {
+      const s = await server(t);
+      const { id } = await s.connect();
+      await run('exec', '-d', '-u', 'me', s.id, 'node', '-e', "const t = Date.now(); require('http').createServer((q, r) => { if (Date.now() - t > 16000) r.end('built'); }).listen(7300, '127.0.0.1')");
+      await s.r('ssh-open-folder', id, '/srv/app');
+      let p;
+      for (let i = 0; i < 1200 && !(p && p.url); i++) { await wait(50); p = ((await s.ask('ports-state')) || { list: [] }).list.find((x) => x.port === 7300); }
+      assert.ok(p && p.url, JSON.stringify(p));
+      assert.equal(await (await fetch(p.url)).text(), 'built');
+    }),
+    all.test('ports: web servers there can be opened here', async (t) => {
+      const s = await server(t);
+      const { id } = await s.connect();
+      assert.equal(await s.ask('ports-state'), null);
+      await s.r('ssh-open-folder', id, '/srv/app');
+      const now = async (what, why) => { for (let i = 0; i < 200; i++) { const p = await s.ask('ports-state'); if (p && what(p.list, p)) return p.list; await wait(50); } throw new Error(`${why}: ${JSON.stringify(await s.ask('ports-state'))}`); };
+      // The first port is taken here, so it gets another. The second only listens for "localhost" of IPv6. The third is no web server.
+      const taken = require('http').createServer((_q, r) => r.end('here')).listen(0, '0.0.0.0');
+      await new Promise((r) => taken.once('listening', r)); t.after(() => { taken.closeAllConnections(); taken.close(); });
+      const web = taken.address().port;
+      const six = 5000 + Math.floor(Math.random() * 2000) * 2, raw = six + 1; // not where the system gives out free ones
+      const start = (code) => run('exec', '-d', '-u', 'me', s.id, 'node', '-e', code);
+      await start(`require('http').createServer((q, r) => r.end('web ' + q.url)).listen(${web}, '127.0.0.1')`);
+      await start(`require('http').createServer((q, r) => r.end('six')).listen(${six}, '::1')`);
+      await start(`require('net').createServer((c) => c.on('data', (d) => c.end('echo ' + d))).listen(${raw})`);
+      const list = await now((l) => l.length === 3 && l.filter((p) => p.url).length === 2, 'the ports');
+      const at = (port) => list.find((p) => p.port === port);
+      assert.notEqual(at(web).here, web);
+      assert.equal(await (await fetch(`http://127.0.0.1:${web}/`)).text(), 'here', 'what had the port keeps it');
+      assert.match(at(web).command, /^node -e /);
+      assert.equal(await (await fetch(`http://127.0.0.1:${at(web).here}/x`)).text(), 'web /x');
+      assert.equal(await (await fetch(`http://127.0.0.1:${at(six).here}/`)).text(), 'six');
+      await wait(3500);
+      assert.deepEqual([at(raw).web, at(raw).here], [false, null]);
+      const { here } = (await s.ask('ports-forward', raw)).list.find((p) => p.port === raw);
+      assert.equal(await new Promise((r) => { const c = require('net').connect(here, '127.0.0.1', () => c.write('hi')); c.on('data', (d) => r(String(d))); }), 'echo hi');
+      const refused = (port) => assert.rejects(fetch(`http://127.0.0.1:${port}/`));
+      await s.ask('ports-close', six); await refused(at(six).here);
+      // One that ends is gone here too; and turned off, all of them are.
+      await run('exec', s.id, 'pkill', '-f', `listen.${six}`);
+      await now((l) => l.length === 2, 'the end of one');
+      assert.deepEqual((await s.ask('ports-auto', false)), { on: false, known: true, server: id, list: [] });
+      await refused(at(web).here); await wait(2500);
+      await assert.rejects(s.there('pgrep', '-f', 'proc/net/tcp'), 'it stopped looking');
+      await s.ask('ports-auto', true);
+      await now((l) => l.some((p) => p.port === web && p.url), 'on again');
+      await s.ask('open-path', s.root);
+      for (let i = 0; i < 100 && await s.ask('ports-state'); i++) await wait(50);
+      assert.equal(await s.ask('ports-state'), null);
+      await assert.rejects(s.there('pgrep', '-f', 'proc/net/tcp'), 'nothing of it stays behind');
+    }),
     all.test('a connection that breaks is made again', async (t) => {
       const s = await server(t);
       const { id } = await s.connect();
@@ -218,6 +269,12 @@ test('ssh', opt, async (all) => {
       assert.ok(scanned.results.some((x) => x.file === 'bad.js'));
       await s.ask('create-file', "it's new.txt");
       assert.equal(await s.there('ls', '/srv/app'), "bad.js\nit's new.txt\npackage.json\nsrc");
+      // Its ports, also those that only listen for "localhost" of IPv6.
+      for (const [port, host] of [[7101, '127.0.0.1'], [7102, '::1']]) await run('exec', '-d', '-u', 'me', s.id, 'node', '-e', `require('http').createServer((q, r) => r.end('from ${port}')).listen(${port}, '${host}')`);
+      let list = [];
+      for (let i = 0; i < 300 && list.filter((p) => p.url).length < 2; i++) { await wait(50); ({ list } = await s.ask('ports-state')); }
+      for (const p of list) assert.equal(await (await fetch(`http://127.0.0.1:${p.here}/`)).text(), `from ${p.port}`);
+      assert.equal(list.length, 2, JSON.stringify(list));
     }),
   ]);
 });

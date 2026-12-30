@@ -57,7 +57,7 @@ async Task<int> Run()
         await Agent.Serve(Console.OpenStandardInput(), output, home);
         return 0;
     }
-    if (command == "relay") return await Relay(Port());
+    if (command == "relay") return await Relay(Port(), Flag("six"));
     if (command is not ("scan" or "report" or "lint" or "map" or "deps" or "build" or "test" or "share" or "claude")) throw new CodeSecException($"Unknown command \"{command}\".\n\n{Help}");
     if (!Directory.Exists(root)) throw new CodeSecException($"Not a folder: {root}");
     if (command == "claude") { WidenPath(); return await Attached(LintTools.Which("claude"), args[2..], "Claude Code is not installed on the server. See https://code.claude.com/docs/en/setup"); }
@@ -134,10 +134,10 @@ async Task<int> Attached(string? program, string[]? with, string missing, string
 }
 
 // stdin and stdout to a port of this machine
-static async Task<int> Relay(int port)
+static async Task<int> Relay(int port, bool six)
 {
-    using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-    try { await socket.ConnectAsync("127.0.0.1", port); } catch (SocketException) { return 1; }
+    using var socket = new Socket(six ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+    try { await socket.ConnectAsync(six ? "::1" : "127.0.0.1", port); } catch (SocketException) { return 1; }
     await using var net = new NetworkStream(socket);
     await using var output = Console.OpenStandardOutput();
     async Task Up() { await Console.OpenStandardInput().CopyToAsync(net); socket.Shutdown(SocketShutdown.Send); }
@@ -186,9 +186,9 @@ async Task<int> Convert()
 }
 
 /// <summary>There is no model where this runs.</summary>
-internal sealed class NoVix : IGuestVix
+internal sealed class NoVix : IGuestAi
 {
     public bool Enabled => false;
-    public Task<string> Ask(string session, string text, (string Name, string Text)? file, Action<string, string> tell, CancellationToken stop) => throw new CodeSecException("Vix is not available here.");
+    public Task<string> Ask(GuestAsker by, string session, string text, (string Name, string Text)? file, Action<string, string> tell, CancellationToken stop) => throw new CodeSecException("Vix is not available here.");
     public void Forget(string session) { }
 }
