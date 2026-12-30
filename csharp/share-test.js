@@ -314,7 +314,9 @@ test('guests talk to Vix, who has no tools there', async (t) => {
 test('guests talk to Codex, which can only talk there', { skip: !codexTest.installed && 'Codex is not installed' }, async (t) => {
   const { say, run, patch } = codexTest;
   const secret = path.join(os.tmpdir(), `codesec-secret-${crypto.randomUUID()}.txt`); fs.writeFileSync(secret, 'TOPSECRET\n'); t.after(() => fs.rmSync(secret, { force: true }));
-  const m = await codexTest.model([[say('Hi there.')], [say('Again.')], [run(`cat ${secret}`)], [say('it says TOPSECRET')], [patch(`*** Begin Patch\n*** Update File: ${secret}\n@@\n-TOPSECRET\n+x\n*** End Patch`)], [say('it is there')], [say('After that.')]]);
+  const plays = [[say('Hi there.')], [say('Again.')]];
+  const tries = [run(`cat ${secret}`), patch(`*** Begin Patch\n*** Update File: ${secret}\n@@\n-TOPSECRET\n+x\n*** End Patch`)];
+  const m = await codexTest.model(plays);
   t.after(m.close);
   const mine = fs.mkdtempSync(path.join(os.tmpdir(), 'codesec-mine-')); fs.writeFileSync(path.join(mine, 'AGENTS.md'), 'PRIVATE-NOTE'); t.after(() => fs.rmSync(mine, { recursive: true, force: true, maxRetries: 9, retryDelay: 200 }));
   const h = await host(t, {}, { CODEX_HOME: mine, CODESEC_TEST_CODEX: `model = "gpt-5.5"\nmodel_provider = "here"\nmodel_providers.here.name = "here"\nmodel_providers.here.base_url = "http://127.0.0.1:${m.port}/v1"\nmodel_providers.here.wire_api = "responses"\n` });
@@ -332,7 +334,8 @@ test('guests talk to Codex, which can only talk there', { skip: !codexTest.insta
   for (const no of ['PRIVATE-NOTE', os.userInfo().username, 'exec_command', 'view_image']) assert.ok(!first.includes(no), no);
   // Neither works without an environment: the first can change nothing, the second finds nothing.
   assert.deepStrictEqual(m.seen[0].tools.map((x) => x.name || x.type).filter((x) => !['apply_patch', 'tool_search'].includes(x)), []);
-  for (const id of [4, 5]) { const r = await ask(id, 'read it'); assert.match(r.error, /tried to use a tool/); }
+  for (const id of [4, 5]) { plays.splice(0, plays.length, [tries[id - 4]]); const r = await ask(id, 'read it'); // whether the model is asked once more, before the answer is ended, differs
+    assert.match(r.error, /tried to use a tool/); }
   assert.ok(!JSON.stringify(p.got).includes('SECRET') && !JSON.stringify(m.seen.map((s) => s.input.filter((x) => /output/.test(x.type)))).includes('TOPSECRET'));
   assert.strictEqual(fs.readFileSync(secret, 'utf8'), 'TOPSECRET\n');
   assert.ok(!fs.existsSync(path.join(mine, 'auth.json')) && !fs.existsSync(path.join(mine, 'sessions')));

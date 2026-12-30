@@ -1,4 +1,4 @@
-CodeSec 4.1.0 - Installation
+CodeSec 4.2.0 - Installation
 ============================
 
 Windows, 64-bit
@@ -6,16 +6,16 @@ Windows, 64-bit
 
 The setup is one file, with everything in it:
 
-  CodeSec-Setup-4.1.0.exe
+  CodeSec-Setup-4.2.0.exe
 
-1. Run CodeSec-Setup-4.1.0.exe. Windows asks for an
+1. Run CodeSec-Setup-4.2.0.exe. Windows asks for an
    administrator; use the account that you are signed in with.
 2. Windows may show "Windows protected your PC", because the installer is
    not code-signed. If you got the file from a source you trust, click
    "More info", then "Run anyway".
 3. Choose the folder and the parts you want, then click Install. To change
    the parts later, run the setup again.
-4. Start "CodeSec 4.1.0" from the Start menu, or right-click a file or
+4. Start "CodeSec 4.2.0" from the Start menu, or right-click a file or
    folder. On Windows 11 the entry is in the first menu, or under
    "Show more options" if you did not choose that.
 5. If you chose the command line program, open a new cmd or PowerShell
@@ -28,7 +28,7 @@ If the window does not open, install Microsoft Edge WebView2. Windows 11
 already has it.
 
 Update:     run the newer setup. Your settings are kept.
-Uninstall:  Windows Settings > Apps > Installed apps > CodeSec 4.1.0.
+Uninstall:  Windows Settings > Apps > Installed apps > CodeSec 4.2.0.
             You can choose to delete your settings as well. They are in
             %APPDATA%\CodeSec-cs.
 
@@ -38,12 +38,12 @@ Linux, 64-bit (x86_64)
 
 One file, which needs no installation:
 
-  CodeSec-CSharp-4.1.0-x86_64.AppImage
+  CodeSec-CSharp-4.2.0-x86_64.AppImage
 
 1. Allow it to run, then start it:
 
-     chmod +x CodeSec-CSharp-4.1.0-x86_64.AppImage
-     ./CodeSec-CSharp-4.1.0-x86_64.AppImage
+     chmod +x CodeSec-CSharp-4.2.0-x86_64.AppImage
+     ./CodeSec-CSharp-4.2.0-x86_64.AppImage
 
 It needs Ubuntu 24.04, Debian 13, Fedora 39 or newer, and WebKitGTK 4.1,
 which many desktops already have. If it is missing, CodeSec tells you:

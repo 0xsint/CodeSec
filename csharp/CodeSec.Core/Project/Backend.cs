@@ -173,6 +173,7 @@ public sealed partial class Backend : IDisposable
         Talking();
         Claudes();
         Codexes();
+        GuestAis();
         Sharing();
         Ports();
         GitHubs();

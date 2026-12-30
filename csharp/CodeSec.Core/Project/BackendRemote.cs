@@ -34,7 +34,7 @@ public sealed partial class Backend
         "read", "write-file", "run-start", "run-stop", "debuggable", "debug-start", "debug-set-breakpoints", "debug-resume", "debug-step-over", "debug-step-into", "debug-step-out", "debug-evaluate", "debug-stop"];
     private static readonly HashSet<string> OfFile = ["read", "write-file", "run-start", "debuggable", "debug-start"];
     /// <summary>What only the app asks its agent for.</summary>
-    private static readonly HashSet<string> ForApp = ["tool", "write-files", "ghost-context", "is-repo", "collab-status", "collab-start", "close"];
+    private static readonly HashSet<string> ForApp = ["tool", "write-files", "ghost-context", "is-repo", "collab-status", "collab-start", "close", "ai-far-on", "ai-far-tell", "ai-far-done", "ai-far-run"];
 
     private sealed class ServerFile(string place, string path) { public string Place => place; public string Path => path; public RemoteStat? Seen { get; set; } }
     private sealed class HostKeys(Backend b, ISecondWindow asker, SshProfile p) : IHostKeys
@@ -123,6 +123,7 @@ public sealed partial class Backend
             return full;
         }).ToList());
         On("close", async _ => { Closing(); await StopSharing(false); return null; });
+        ServeFarAis();
     }
     private async Task<object> RunTool(string name, JsonObject args) => remote is { } r ? (object?)await r.Invoke("tool", name, args) ?? "" : await tools.Run(name, args);
 
@@ -211,6 +212,7 @@ public sealed partial class Backend
     }
     private void FromRemote(RemoteProject r, string channel, JsonNode? data)
     {
+        if (channel == "ai-far") { FromFar(r, data); return; }
         if (channel == "scanned" && open is { There: true } o) (o.Scan, o.PortLive) = (r.Scan, r.PortLive);
         if (channel == "collab-live" && (string?)data?["type"] == "stopped") EndRemoteShare();
         window.Send(channel, data);

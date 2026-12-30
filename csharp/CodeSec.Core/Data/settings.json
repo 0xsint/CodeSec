@@ -95,6 +95,9 @@
  },
  "claude": {
   "enable": false,
+  "guestCommands": false,
+  "guestLimit": 5,
+  "guests": false,
   "model": ""
  },
  "remote": {

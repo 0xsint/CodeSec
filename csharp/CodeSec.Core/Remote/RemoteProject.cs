@@ -26,7 +26,7 @@ public sealed class RemoteProject(string id, string root, string bin, Func<Place
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
     // What the agent may tell the window. The server is not trusted with anything else.
     private static readonly HashSet<string> Events = ["scanning", "scanned", "checked", "problem", "run-line", "run-exit", "debug-paused", "debug-console", "debug-exited",
-        "terminal-data", "terminal-state", "fuzz-line", "git-line", "git-ignore-changed", "path-renamed", "path-deleted", "collab-live", "collab-guests"];
+        "terminal-data", "terminal-state", "fuzz-line", "git-line", "git-ignore-changed", "path-renamed", "path-deleted", "collab-live", "collab-guests", "ai-far"];
 
     private readonly Dictionary<int, TaskCompletionSource<JsonNode?>> waiting = [];
     private readonly SemaphoreSlim starting = new(1);

@@ -7,6 +7,8 @@ const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { backend } = require('./backend-help');
+const codexTest = require('./codex-test');
+const claudeTest = require('./claude-guests-test');
 
 const run = (...args) => new Promise((yes, no) => cp.execFile('docker', args, { maxBuffer: 1e8 }, (e, out, err) => (e ? no(new Error(err || e.message)) : yes(out.trim()))));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -155,6 +157,103 @@ test('ssh', opt, async (all) => {
       await s.ask('open-path', s.root);
       for (let i = 0; i < 60; i++) { try { await s.there('pgrep', '-f', 'app-server'); await wait(100); } catch { break; } }
       await assert.rejects(s.there('pgrep', '-f', 'app-server'), 'nothing of it stays behind');
+    }),
+    all.test('guests of a project there talk to Codex, which runs here, and its commands there', { skip: !codexTest.installed && 'Codex is not installed' }, async (t) => {
+      let n = 0;
+      const direct = (command) => [{ type: 'function_call', id: `s${++n}`, call_id: `k${n}`, name: 'run_command', arguments: JSON.stringify({ command }) }];
+      const m = await codexTest.model([[codexTest.say('Hi there.')], direct('uname > made.txt; echo printed'), [codexTest.say('Made it.')], direct('echo bad > bad.txt'), [codexTest.say('Then not.')], direct('sleep 60; echo bad > bad.txt'), [codexTest.say('Only talk.')], [codexTest.say('Again.')]]);
+      t.after(m.close);
+      const s = await server(t, undefined, { CODESEC_TEST_CODEX: `model = "gpt-6.3-astra"\nmodel_provider = "here"\nmodel_providers.here.name = "here"\nmodel_providers.here.base_url = "http://127.0.0.1:${m.port}/v1"\nmodel_providers.here.wire_api = "responses"\n` }, { collab: { approve: false } });
+      const until = async (what, why) => { for (let i = 0; i < 400; i++) { const v = what(); if (v) return v; await wait(50); } throw new Error(why); };
+      const { id } = await s.connect();
+      await s.r('ssh-open-folder', id, '/srv/app');
+      const share = await s.ask('collab-start', { readOnly: false });
+      const ws = new WebSocket(`ws://127.0.0.1:${share.port}/ws?token=${share.token}`), got = [];
+      ws.onmessage = (e) => got.push(JSON.parse(e.data)); t.after(() => ws.close());
+      assert.equal((await until(() => got.find((x) => x.type === 'hello'), 'no page')).codex, false, 'off until the host turns it on');
+      const send = (k, text) => ws.send(JSON.stringify({ type: 'codex-ask', id: k, text }));
+      const done = (k) => until(() => got.find((x) => x.type === 'codex' && x.id === k && x.done), `no answer ${k}`);
+      const asked = (nth) => until(() => s.events.filter((e) => e[0] === 'codex-guests-ask' && !e[1].gone)[nth - 1], `not asked ${nth}`).then((e) => e[1]);
+      const there = (f) => s.there('sh', '-c', `cat /srv/app/${f} 2>/dev/null || echo none`);
+      assert.equal((await s.ask('codex-guests', true)).ready, true);
+      await until(() => got.some((x) => x.type === 'codex-on' && x.on), 'the guests were not told');
+      send(1, 'hello'); assert.equal((await done(1)).text, 'Hi there.');
+      await s.ask('codex-guests-commands', true);
+      send(2, 'make it'); const first = await asked(1);
+      assert.deepEqual([first.command, first.folder, first.server], ['uname > made.txt; echo printed', '/srv/app', id]);
+      assert.equal(await there('made.txt'), 'none', 'not before the host has agreed');
+      await s.ask('codex-guests-answer', first.id, true);
+      assert.equal((await done(2)).text, 'Made it.');
+      assert.equal(await there('made.txt'), 'Linux');
+      assert.match(JSON.stringify(m.seen[2].input), /exit code: 0[^]*printed/);
+      assert.ok(got.some((x) => /^Codex runs: uname/.test(x.note || '')));
+      send(3, 'and this'); await s.ask('codex-guests-answer', (await asked(2)).id, false);
+      assert.equal((await done(3)).text, 'Then not.');
+      // A guest who stops ends the command over there too.
+      send(4, 'slow'); await s.ask('codex-guests-answer', (await asked(3)).id, true);
+      await until(() => got.some((x) => x.id === 4 && x.state === 'running'), 'it did not run'); await wait(300);
+      assert.match(await s.there('pgrep', '-f', 'sleep 60'), /\d/);
+      ws.send(JSON.stringify({ type: 'codex-stop' })); await done(4);
+      let left = true; for (let i = 0; i < 60 && left; i++) { await wait(100); left = (await s.there('sh', '-c', 'ps -C sleep -o stat=,args= || true')).split('\n').some((l) => /sleep 6[01]/.test(l) && !l.startsWith('Z')); } // Z: it ended, but nothing in this container collects it
+      assert.ok(!left, `the command was not ended: ${await s.there('ps', '-ef')}`);
+      // Who may only read is offered no commands.
+      await s.ask('collab-set-readonly', true); await wait(200);
+      const before = m.seen.length;
+      send(5, 'hello'); assert.equal((await done(5)).text, 'Only talk.');
+      assert.ok(!JSON.stringify(m.seen[before].input.filter((i) => i.type === 'additional_tools')).includes('run_command'));
+      assert.equal(await there('bad.txt'), 'none');
+      assert.equal(await s.there('sh', '-c', 'find / -name auth.json -path "*codex*" 2>/dev/null | wc -l'), '0', 'nothing of the sign-in is over there');
+      await s.ask('codex-guests', false);
+      await until(() => got.filter((x) => x.type === 'codex-on').at(-1).on === false, 'it stayed on');
+      await s.ask('collab-stop');
+    }),
+    all.test('guests of a project there talk to Claude Code, which runs here, and its commands there', { skip: !claudeTest.installed && 'Claude Code is not installed' }, async (t) => {
+      const { command } = claudeTest;
+      const m = await claudeTest.model(['Hi there.', command('uname > made.txt; echo printed'), 'Made it.', command('echo bad > bad.txt'), 'Then not.', command('sleep 61; echo bad > bad.txt'), 'Only talk.']);
+      t.after(m.close);
+      const s = await server(t, undefined, { CODESEC_CLAUDE: claudeTest.program, CODESEC_TEST_CLAUDE: m.url }, { collab: { approve: false } });
+      claudeTest.signIn(s.data);
+      const until = async (what, why) => { for (let i = 0; i < 400; i++) { const v = what(); if (v) return v; await wait(50); } throw new Error(why); };
+      const { id } = await s.connect();
+      await s.r('ssh-open-folder', id, '/srv/app');
+      const share = await s.ask('collab-start', { readOnly: false });
+      const ws = new WebSocket(`ws://127.0.0.1:${share.port}/ws?token=${share.token}`), got = [];
+      ws.onmessage = (e) => got.push(JSON.parse(e.data)); t.after(() => ws.close());
+      const hello = await until(() => got.find((x) => x.type === 'hello'), 'no page');
+      assert.deepEqual([hello.claude, hello.codex], [false, false], 'off until the host turns it on');
+      const send = (k, text) => ws.send(JSON.stringify({ type: 'claude-ask', id: k, text }));
+      const done = (k) => until(() => got.find((x) => x.type === 'claude' && x.id === k && x.done), `no answer ${k}`);
+      const asked = (nth) => until(() => s.events.filter((e) => e[0] === 'claude-guests-ask' && !e[1].gone)[nth - 1], `not asked ${nth}`).then((e) => e[1]);
+      const there = (f) => s.there('sh', '-c', `cat /srv/app/${f} 2>/dev/null || echo none`);
+      assert.equal((await s.ask('claude-guests', true)).ready, true);
+      await until(() => got.some((x) => x.type === 'claude-on' && x.on), 'the guests were not told');
+      assert.ok(!got.some((x) => x.type === 'codex-on' && x.on), 'only the one that was turned on');
+      send(1, 'hello'); assert.equal((await done(1)).text, 'Hi there.');
+      await s.ask('claude-guests-commands', true);
+      send(2, 'make it'); const first = await asked(1);
+      assert.deepEqual([first.command, first.folder, first.server], ['uname > made.txt; echo printed', '/srv/app', id]);
+      assert.equal(await there('made.txt'), 'none', 'not before the host has agreed');
+      await s.ask('claude-guests-answer', first.id, true);
+      assert.equal((await done(2)).text, 'Made it.');
+      assert.equal(await there('made.txt'), 'Linux');
+      assert.match(JSON.stringify(m.seen[2].messages), /exit code: 0[^]*printed/);
+      send(3, 'and this'); await s.ask('claude-guests-answer', (await asked(2)).id, false);
+      assert.equal((await done(3)).text, 'Then not.');
+      send(4, 'slow'); await s.ask('claude-guests-answer', (await asked(3)).id, true);
+      await until(() => got.some((x) => x.id === 4 && x.state === 'running'), 'it did not run'); await wait(300);
+      assert.match(await s.there('pgrep', '-f', 'sleep 61'), /\d/);
+      ws.send(JSON.stringify({ type: 'claude-stop' })); await done(4);
+      let left = true; for (let i = 0; i < 60 && left; i++) { await wait(100); left = (await s.there('sh', '-c', 'ps -C sleep -o stat=,args= || true')).split('\n').some((l) => /sleep 6[01]/.test(l) && !l.startsWith('Z')); }
+      assert.ok(!left, 'the command was not ended');
+      await s.ask('collab-set-readonly', true); await wait(200);
+      const before = m.seen.length;
+      send(5, 'hello'); assert.equal((await done(5)).text, 'Only talk.');
+      assert.deepEqual(m.seen[before].tools || [], [], 'who may only read has no commands');
+      assert.equal(await there('bad.txt'), 'none');
+      assert.equal(await s.there('sh', '-c', 'grep -rls sk-ant-api03 /srv/app /home/me /tmp 2>/dev/null | wc -l'), '0', 'nothing of the sign-in is over there');
+      await s.ask('claude-guests', false);
+      await until(() => got.filter((x) => x.type === 'claude-on').at(-1).on === false, 'it stayed on');
+      await s.ask('collab-stop');
     }),
     all.test('ports: a web server that is slow at first is opened here all the same', async (t) => {
       const s = await server(t);

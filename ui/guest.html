@@ -277,9 +277,10 @@ setColours(colours);
     <div id="keys" role="toolbar" aria-label="Keys for code"></div>
   </section>
   <aside id="vixPane" aria-label="Vix" hidden>
-    <div class="head"><h2 id="aiName">Vix</h2><select id="aiPick" aria-label="Who to chat with" hidden><option value="vix">Vix</option><option value="codex">Codex</option></select><button id="vixNew" title="Start a new conversation">New chat</button></div>
+    <div class="head"><h2 id="aiName">Vix</h2><select id="aiPick" aria-label="Who to chat with" hidden><option value="vix">Vix</option><option value="codex">Codex</option><option value="claude">Claude Code</option></select><button id="vixNew" title="Start a new conversation">New chat</button></div>
     <div id="vixLog" class="aiLog" aria-live="polite"><p class="note">Vix is a small coding assistant that runs on the host's computer. She can talk about code, but she cannot open, change or run files. She makes mistakes, so check her work.</p></div>
     <div id="codexLog" class="aiLog" aria-live="polite" hidden><p class="note">Codex is OpenAI's coding assistant. What you write, and the open file if you show it, goes to OpenAI through the host's account. It only sees the files you show it. If the host allows that, it can also run commands in the project, and the host sees each one first. It makes mistakes, so check its work.</p></div>
+    <div id="claudeLog" class="aiLog" aria-live="polite" hidden><p class="note">Claude Code is Anthropic's coding assistant. What you write, and the open file if you show it, goes to Anthropic through the host's account. It only sees the files you show it. If the host allows that, it can also run commands in the project, and the host sees each one first. It makes mistakes, so check its work.</p></div>
     <form id="vixForm"><textarea id="vixText" aria-label="Message to Vix" rows="3" maxlength="4000" placeholder="Ask Vix about code"></textarea><div><label><input type="checkbox" id="vixFile" checked> <span id="aiFile">show her the open file</span></label><button id="vixStop" class="quiet" type="button" hidden>Stop</button><button id="vixSend" class="main">Send</button></div></form>
   </aside>
 </main>
@@ -912,27 +913,30 @@ addEventListener('beforeunload', (e) => { if (!readOnly && [...clients.values()]
 
 /* ---------------- Vix ---------------- */
 // Her answers are only ever put in the page as text, never as HTML.
-// The same goes for Codex. Each has a conversation of its own.
-const AIS = { vix: { name: 'Vix', on: false, ask: null }, codex: { name: 'Codex', on: false, ask: null } };
-let ai = keep('codesec-ai') === 'codex' ? 'codex' : 'vix', vixCount = 0;
+// The same goes for the others. Each has a conversation of its own.
+const AIS = { vix: { name: 'Vix', on: false, ask: null }, codex: { name: 'Codex', on: false, ask: null }, claude: { name: 'Claude Code', on: false, ask: null } };
+const aiThere = () => Object.keys(AIS).filter((who) => AIS[who].on);
+/** The one this guest chose before. Else the first: Vix stays on the host's computer, so the others have to be chosen. */
+const aiChosen = () => { const who = keep('codesec-ai'); return aiThere().includes(who) ? who : aiThere()[0] || 'vix'; };
+let ai = 'vix', vixCount = 0;
 const aiLog = (who) => byId(who + 'Log');
 function setAi(who, on) {
   AIS[who].on = on;
   if (!on) endVixAsk(who, 'The host turned ' + AIS[who].name + ' off.');
-  vixOn = AIS.vix.on || AIS.codex.on;
+  vixOn = aiThere().length > 0;
   showVix();
 }
 function showVix() {
   const on = vixOn && !vixHidden;
-  const both = AIS.vix.on && AIS.codex.on;
-  if (!both && vixOn) ai = AIS.vix.on ? 'vix' : 'codex'; else if (both && !AIS[ai].ask && !aiLog(ai).querySelector('.you')) ai = keep('codesec-ai') === 'codex' ? 'codex' : 'vix'; // Vix stays on the host's computer, so Codex has to be chosen
+  const both = aiThere().length > 1;
+  if (vixOn && (!AIS[ai].on || (!AIS[ai].ask && !aiLog(ai).querySelector('.you')))) ai = aiChosen(); // not in the middle of a conversation
   const { name } = AIS[ai];
   const tab = document.querySelector('#panes [data-pane=vix]');
   tab.hidden = !vixOn;
   tab.title = tab.querySelector('span').textContent = both ? 'AI' : name;
   byId('vixPane').setAttribute('aria-label', name);
   byId('aiName').hidden = both; byId('aiName').textContent = name;
-  byId('aiPick').hidden = !both; byId('aiPick').value = ai;
+  byId('aiPick').hidden = !both; for (const o of byId('aiPick').options) o.hidden = o.disabled = !AIS[o.value].on; byId('aiPick').value = ai;
   byId('aiShow').textContent = both ? 'Show the AI chat' : 'Show ' + name;
   byId('aiFile').textContent = ai === 'vix' ? 'show her the open file' : 'show it the open file';
   byId('vixText').placeholder = 'Ask ' + name + ' about code'; byId('vixText').setAttribute('aria-label', 'Message to ' + name);
@@ -1071,8 +1075,8 @@ function connectWS() {
     try { msg = JSON.parse(ev.data); } catch { return; } // ignore a malformed frame
     if (msg.type === 'change') applyChange(msg);
     else if (msg.type === 'people') { people = msg.people; drawPeople(); }
-    else if (msg.type === 'hello' || msg.type === 'mode') { if (msg.readOnly !== readOnly) say(msg.readOnly ? 'The host made this read-only for you.' : 'The host lets you edit now.'); setMode(msg.readOnly); if (msg.type === 'hello') { setAi('vix', !!msg.vix); setAi('codex', !!msg.codex); given = msg.colour ?? null; showMyColour(); if (myColour) tellMyColour(); } }
-    else if (msg.type === 'vix-on' || msg.type === 'codex-on') setAi(msg.type.slice(0, -3), msg.on);
+    else if (msg.type === 'hello' || msg.type === 'mode') { if (msg.readOnly !== readOnly) say(msg.readOnly ? 'The host made this read-only for you.' : 'The host lets you edit now.'); setMode(msg.readOnly); if (msg.type === 'hello') { setAi('vix', !!msg.vix); setAi('codex', !!msg.codex); setAi('claude', !!msg.claude); given = msg.colour ?? null; showMyColour(); if (myColour) tellMyColour(); } }
+    else if (msg.type === 'vix-on' || msg.type === 'codex-on' || msg.type === 'claude-on') setAi(msg.type.slice(0, -3), msg.on);
     else if (msg.type in AIS) vixReply(msg.type, msg);
     else if (msg.type === 'removed') turnedAway();
     else if (clients.has(msg.path)) clients.get(msg.path).receive(msg);

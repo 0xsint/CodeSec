@@ -105,7 +105,7 @@ public sealed partial class Backend
                 var (readOnly, approve) = ((bool?)a[0]?["readOnly"] ?? true, settings.On("collab", "approve"));
                 if (!window.Ask("Start sharing this project?", $"{(approve ? "Whoever you let in" : "Anyone with the link and the access code")} will be able to {(readOnly ? "view" : "view and edit")} files under:\n{root}\n\nWhat is in secret files such as .env and private keys is not shared.\n\n"
                     + $"{(this.server ? "The files are shared from the server, through this computer." : "This starts a small web server on your machine for them to connect to.")} It is reachable from this network immediately, and from the internet too if you add a public link (ngrok, or your own domain) next.", "Start sharing")) return null;
-                var server = new ShareServer(root, new(window.Home, readOnly, approve, () => settings.Now["collab"]?["secrets"] is JsonArray s ? [.. s.Select(S)] : [], guestVix, OnGuests, () => { if (sharing?.Root == root && open is { } o) OpenTarget(o.Root, o.Only, true); }, this.server, guestCodex));
+                var server = new ShareServer(root, new(window.Home, readOnly, approve, () => settings.Now["collab"]?["secrets"] is JsonArray s ? [.. s.Select(S)] : [], guestVix, OnGuests, () => { if (sharing?.Root == root && open is { } o) OpenTarget(o.Root, o.Only, true); }, this.server, GuestAi("codex"), GuestAi("claude")));
                 await server.Start(this.server ? 0 : port ?? (int?)settings.Now["collab"]?["port"] ?? 0);
                 var mine = new Session(server, root);
                 mine.Host = server.ConnectHost(m => window.Send("collab-live", m)); // the host's own editor joins like any guest
@@ -234,7 +234,7 @@ public sealed partial class Backend
         farToken = (string?)s["askToken"];
         ShowOnDiscord();
         s = (JsonObject)s.DeepClone();
-        s["codex"] = false;
+        _ = TellFar(r);
         (s["vix"], s["port"], s["lan"], s["publicUrl"], s["domainUrl"]) = (false, sharing.Port, ShareServer.LanAddress(), sharing.PublicUrl, sharing.DomainUrl);
         return s;
     }
@@ -242,6 +242,8 @@ public sealed partial class Backend
     {
         if (sharing is not { Way: { } way } s) return;
         sharing = null;
+        EndFar();
+        RestGuestAis();
         s.Ngrok?.Stop();
         if (s.Domain is { } tunnel) { s.Domain = null; _ = EndDomain(tunnel); }
         way.Dispose();
@@ -269,7 +271,7 @@ public sealed partial class Backend
         s.Ngrok?.Stop();
         if (s.Domain is { } tunnel) { s.Domain = null; _ = EndDomain(tunnel); }
         if (s.Server is { } there) await there.Close();
-        guestCodex.Rest();
+        RestGuestAis();
         window.Send("collab-live", new { type = "stopped" });
         window.Send("collab-guests", new { readOnly = true, list = Array.Empty<object>() });
         ShowOnDiscord();
@@ -403,6 +405,7 @@ public sealed partial class Backend
     private void SharingSettings(string secretsBefore)
     {
         ports?.Apply();
+        if (sharing is { Way: not null }) GuestAiChanged();
         if (sharing?.Server is { } s)
         {
             s.SetApprove(settings.On("collab", "approve"));

@@ -17,6 +17,8 @@ CodeSec finds vulnerable code in a project, explains the risk and offers fixes. 
 - **Ports of a server** (C# version): when you start a web server in a project opened over SSH or in a container, it can be opened at `localhost` here. The Cloud tab lists the ports, and has the switch to turn this off.
 - **Your own domain** (C# version): the Cloudflare tunnel can lead more addresses to other things that run here. When sharing stops, the tunnel and its DNS records are deleted from your account.
 - **Codex for guests** (C# version): off until you turn it on in the Cloud tab. Guests chat with it in their browser, on your ChatGPT plan. It has its own sign-in and no access to your files. If you also turn on commands, it can ask to run one in the project; you see each command first, and it only runs if you click "run it".
+- **Claude Code for guests** (C# version): the same with Claude Code, in the Cloud tab, also off at first. It needs a Claude Console account, which is billed by use: your Claude plan is not used, as Anthropic does not allow that for other people. CodeSec stops at a monthly limit that you set ($5 at first), by Claude Code's own estimate, so set a limit in the Console too.
+- **Guests' Codex and Claude Code on a server** (C# version): both also work for a project that you share from a server. They run on your computer, so no sign-in goes to the server; commands that you allow run there.
 - **VixCode account (optional)**: upload a project, without the files you exclude, and download it on another computer.
 
 All AI is off until you turn it on in the settings.
