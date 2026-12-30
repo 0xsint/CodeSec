@@ -6,13 +6,14 @@ const { RULES } = require('../engine/rules');
 const { scan, describe, languageFor, SEVERITIES } = require('../engine/scanner');
 const { toMarkdown, toSarif, explainRule } = require('../engine/report');
 
-const FILE = { php: 'x.php', javascript: 'x.js', python: 'x.py', c: 'x.c' };
+const FILE = { php: 'x.php', javascript: 'x.js', python: 'x.py', c: 'x.cpp' };
 const ids = (src, fileName, options) => scan(src, { fileName, ...options }).map((f) => f.ruleId);
 
 /** The file an example belongs in: rules for several languages have PHP or JavaScript examples. */
 function exampleFile(rule, src) {
   if (!rule.langs.includes('php')) return FILE[rule.langs[0]];
-  return src.startsWith('<?php') || !rule.langs.includes('javascript') ? FILE.php : FILE.javascript;
+  if (/^<\?/.test(src) || !rule.langs.includes('javascript')) return FILE.php;
+  return /;\s*$/.test(src) ? FILE.javascript : FILE.python;
 }
 
 function applyEdits(src, edits) {
@@ -32,11 +33,31 @@ test('rule ids are unique and every rule is complete', () => {
 });
 
 for (const rule of RULES) {
-  test(`${rule.id} reports its bad example and not its good one`, () => {
-    assert.ok(ids(rule.bad, exampleFile(rule, rule.bad)).includes(rule.id), 'bad example was missed');
-    assert.ok(!ids(rule.good, exampleFile(rule, rule.good)).includes(rule.id), 'good example was reported');
+  test(`${rule.id} reports its bad examples and not its good ones`, () => {
+    for (const { bad, good } of [rule, ...rule.more]) {
+      assert.ok(ids(bad, exampleFile(rule, bad)).includes(rule.id), `bad example was missed: ${bad}`);
+      assert.ok(!ids(good, exampleFile(rule, good)).includes(rule.id), `good example was reported: ${good}`);
+    }
   });
 }
+
+test('every rule says how it is exploited, and the page of a rule has all its examples', () => {
+  const examples = require('../engine/examples.json');
+  for (const id of Object.keys(examples)) assert.ok(RULES.some((r) => r.id === id), `${id} has examples but does not exist`);
+  for (const rule of RULES) {
+    const text = explainRule(rule.id);
+    assert.ok(!text.includes('No exploitation notes'), rule.id);
+    for (const { bad, good } of rule.more) assert.ok(text.includes(bad) && text.includes(good), rule.id);
+  }
+  assert.ok(!explainRule('CPP001').includes('Proof of concept'));
+});
+
+test('C++: its own kinds of files are scanned, and correct modern code is left alone', () => {
+  for (const name of ['a.cpp', 'a.cc', 'a.hpp', 'a.ixx', 'a.tpp', 'a.ino']) assert.strictEqual(languageFor(name), 'c', name);
+  assert.deepStrictEqual(ids('void f(Item *n) {\n  while (n) { Item *next = n->next; delete n; n = next; }\n}', 'a.cpp'), []);
+  assert.deepStrictEqual(ids('void f(bool a) {\n  int *p = new int(1);\n  if (a) { delete p; return; }\n  p[0] = 2;\n  delete p;\n}', 'a.cpp'), []);
+  assert.deepStrictEqual(ids('void f() {\n  try { g(); } catch (...) { /* the caller has logged it */ }\n}', 'a.cpp'), []);
+});
 
 test('automatic fixes for the bad examples silence their own finding', () => {
   let checked = 0;

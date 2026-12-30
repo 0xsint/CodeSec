@@ -126,6 +126,7 @@ main{flex:1;min-height:0;display:flex}
 #more .list{padding:4px 16px 16px}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px}
 .opt>div{display:flex;align-items:center;gap:6px}
+input[type=color]{width:44px;height:30px;padding:2px;vertical-align:middle;background:var(--raised);border:1px solid var(--edge);border-radius:4px;cursor:pointer}
 input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
 
 footer{flex:none;display:flex;align-items:center;gap:16px;height:23px;background:var(--bar);border-top:1px solid var(--line);font-size:12px;color:var(--muted);padding-right:12px;white-space:nowrap}
@@ -262,6 +263,8 @@ setColours(colours);
       <div class="opt"><label for="wrap">Wrap long lines</label><input type="checkbox" id="wrap"></div>
       <div class="opt" id="vixOpt" hidden><label for="vixShow">Show Vix</label><input type="checkbox" id="vixShow"></div>
       <p class="empty" style="padding:12px 0">These only change what you see.</p>
+      <div class="opt" id="cursorOpt" hidden><label for="cursorColour">Your cursor's colour</label><div><button class="quiet" id="cursorAuto" title="Let CodeSec choose">Auto</button><input type="color" id="cursorColour"></div></div>
+      <p class="empty" id="cursorNote" style="padding:12px 0" hidden>Everyone here sees your cursor and name in it.</p>
     </div>
   </section>
   <section id="editArea" aria-label="Editor">
@@ -368,6 +371,19 @@ byId('bigger').onclick = () => { codeSize++; applyCodeView(true); };
 byId('wrap').onchange = () => { wrapped = byId('wrap').checked; applyCodeView(true); };
 byId('colours').value = colours;
 byId('colours').onchange = () => { setColours(byId('colours').value); keep('codesec-colours', byId('colours').value); };
+/* This person's own cursor. given: the one the host's CodeSec picked; an older one cannot change it, and says none. */
+let given = null, myColour = keep('codesec-cursor') || '';
+if (!/^#[0-9a-f]{6}$/i.test(myColour)) myColour = '';
+function showMyColour() {
+  byId('cursorOpt').hidden = byId('cursorNote').hidden = given === null;
+  byId('cursorColour').value = myColour || LiveOT.colourOf(given);
+  byId('cursorAuto').disabled = !myColour;
+  ed.style.caretColor = given === null ? '' : myColour;
+}
+function tellMyColour() { if (given !== null && wsOpen()) ws.send(JSON.stringify({ type: 'colour', colour: myColour || null })); }
+function setMyColour(colour) { myColour = colour; keep('codesec-cursor', colour); showMyColour(); tellMyColour(); }
+byId('cursorColour').onchange = () => setMyColour(byId('cursorColour').value);
+byId('cursorAuto').onclick = () => setMyColour('');
 // An iPhone lays its keyboard over the page instead of making room for it.
 function fitKeyboard() {
   const fit = PHONE.matches && visualViewport.scale === 1;
@@ -622,7 +638,7 @@ function drawOthers() {
   let seen = 0, end = painted.length; // the first line on screen
   while (seen < end) { const mid = (seen + end) >> 1; const n = painted[mid].node; if (n.offsetTop + n.offsetHeight < paint.scrollTop) seen = mid + 1; else end = mid; }
   for (const o of cur.others.values()) {
-    const colour = LiveOT.COLOURS[o.colour % LiveOT.COLOURS.length];
+    const colour = LiveOT.colourOf(o.colour);
     const head = LiveOT.placeOf(cur.text, o.head);
     if (o.anchor !== o.head) {
       const from = LiveOT.placeOf(cur.text, Math.min(o.anchor, o.head)), to = LiveOT.placeOf(cur.text, Math.max(o.anchor, o.head));
@@ -639,7 +655,7 @@ function drawOthers() {
     const caret = put('i', r.x, r.y, r.h, colour);
     if (!head.line) caret.className = 'top';
     const name = document.createElement('b');
-    name.textContent = o.name; name.style.background = colour;
+    name.textContent = o.name; name.style.background = colour; name.style.color = LiveOT.inkOn(colour);
     name.style.animationDelay = -(Date.now() - o.at) + 'ms'; // drawing it again does not show it again
     caret.append(name);
   }
@@ -659,7 +675,8 @@ function drawPeople() {
       byId('people').append(b);
     }
     const [dot, name, place] = b.children;
-    dot.style.background = LiveOT.COLOURS[p.colour % LiveOT.COLOURS.length];
+    dot.style.background = LiveOT.colourOf(p.colour);
+    dot.style.color = LiveOT.inkOn(LiveOT.colourOf(p.colour));
     dot.textContent = [...p.name][0].toUpperCase();
     name.textContent = p.name;
     place.textContent = p.path ? nameOf(p.path) + ':' + (p.line + 1) : '';
@@ -1027,7 +1044,7 @@ function connectWS() {
     try { msg = JSON.parse(ev.data); } catch { return; } // ignore a malformed frame
     if (msg.type === 'change') applyChange(msg);
     else if (msg.type === 'people') { people = msg.people; drawPeople(); }
-    else if (msg.type === 'hello' || msg.type === 'mode') { if (msg.readOnly !== readOnly) say(msg.readOnly ? 'The host made this read-only for you.' : 'The host lets you edit now.'); setMode(msg.readOnly); if (msg.type === 'hello') { vixOn = !!msg.vix; showVix(); } }
+    else if (msg.type === 'hello' || msg.type === 'mode') { if (msg.readOnly !== readOnly) say(msg.readOnly ? 'The host made this read-only for you.' : 'The host lets you edit now.'); setMode(msg.readOnly); if (msg.type === 'hello') { vixOn = !!msg.vix; showVix(); given = msg.colour ?? null; showMyColour(); if (myColour) tellMyColour(); } }
     else if (msg.type === 'vix-on') { vixOn = msg.on; if (!vixOn) endVixAsk('The host turned Vix off.'); showVix(); }
     else if (msg.type === 'vix') vixReply(msg);
     else if (msg.type === 'removed') turnedAway();

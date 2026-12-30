@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <AssemblyName>CodeSec-Setup</AssemblyName>
+    <RootNamespace>CodeSec.Setup</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>CodeSec Setup</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+    <EmbeddedResource Include="setup.html" LogicalName="setup.html" />
+    <EmbeddedResource Include="..\CodeSec.App\look\*.woff2" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="icon.ico" LogicalName="icon.ico" />
+  </ItemGroup>
+</Project>

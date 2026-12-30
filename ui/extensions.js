@@ -7,7 +7,6 @@ const imported = new Map();       // id -> the imported extension
 const extDisposables = new Map(); // id -> its snippet providers, dropped when it is removed
 let grammarRegistry = null;
 let onigReady = null;
-const editorReady = new Promise((resolve) => { require(['vs/editor/editor.main'], resolve); });
 
 /* ---------------- colour themes ---------------- */
 
@@ -118,7 +117,7 @@ const allGrammars = () => [...imported.values()].flatMap((e) => e.grammars);
 
 function resetGrammars(wasm) {
   if (!wasm) return;
-  if (!onigReady) onigReady = onig.loadWASM(wasm).then(() => ({ createOnigScanner: (p) => new onig.OnigScanner(p), createOnigString: (s) => new onig.OnigString(s) }));
+  if (!onigReady) onigReady = onig.loadWASM(typeof wasm === 'string' ? Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0)) : wasm).then(() => ({ createOnigScanner: (p) => new onig.OnigScanner(p), createOnigString: (s) => new onig.OnigString(s) }));
   grammarRegistry = new vscodetextmate.Registry({
     onigLib: onigReady,
     loadGrammar: async (scope) => { const g = allGrammars().find((x) => x.scopeName === scope); return g ? vscodetextmate.parseRawGrammar(g.content, g.file) : null; },
@@ -215,6 +214,27 @@ function renderThemeChoice() {
   if (!$('ext-theme').value) $('ext-theme').value = '';
 }
 
+/** Only the C# version of CodeSec can do this, and says so in its list. */
+function convertButton(e, status = $('ext-status')) {
+  const button = el('button', '', 'convert to C#');
+  button.title = `Turns the program of ${e.name} into C# and installs it in CodeSec's editor`;
+  button.onclick = async (ev) => {
+    ev.preventDefault();
+    const all = [...document.querySelectorAll('.ext-convert')];
+    for (const b of all) b.disabled = true;
+    try {
+      const done = await api.extConvert(e.id);
+      if (!done.cancelled) {
+        status.textContent = `${e.name} is C# now (${done.converted} file${done.converted === 1 ? '' : 's'}${done.kept.length ? `, ${done.kept.length} stayed JavaScript` : ''}). It runs in the editor after CodeSec is started again.`;
+        status.title = done.kept.join('\n');
+      }
+    } catch (err) { status.textContent = message(err); } finally { for (const b of all) b.disabled = false; }
+  };
+  button.classList.add('ext-convert');
+  return button;
+}
+api.onExtProgress(({ text }) => { for (const id of ['ext-status', 'vs-status']) $(id).textContent = `${text}…`; });
+
 async function showExtensions() {
   let list;
   try { list = await api.extList(); } catch (err) { $('ext-status').textContent = message(err); return; }
@@ -242,9 +262,16 @@ async function showExtensions() {
       };
       row.append(el('span', 'ext-state', e.imported === e.version ? 'imported' : `imported (${e.imported}; import again to update)`), remove);
     }
+    if (e.convertible) row.append(convertButton(e));
     return row;
   });
-  const rest = list.filter((e) => !e.usable);
+  for (const e of list.filter((x) => !x.usable && x.convertible)) {
+    const row = el('div', 'ext-row');
+    row.append(el('span', 'ext-name', `${e.name} ${e.version}`), el('span', 'ext-what', `a program${e.editor === 'VS Code' ? '' : ` · from ${e.editor}`}`), convertButton(e));
+    row.title = e.description;
+    rows.push(row);
+  }
+  const rest = list.filter((e) => !e.usable && !e.convertible);
   if (rest.length) rows.push(el('p', 'ext-none', `Nothing to import from ${rest.length} more, which are programs for VS Code only: ${rest.map((e) => e.name).join(', ')}.`));
   $('ext-body').replaceChildren(...(rows.length ? rows : [el('p', 'empty', 'No VS Code extensions were found on this computer.')]));
 }

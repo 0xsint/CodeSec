@@ -1,17 +1,17 @@
-CodeSec 0.3.1 - Installation
+CodeSec 0.3.2 - Installation
 ============================
 
 CodeSec finds vulnerable code in a project, explains the risk and offers
 fixes. Scanning runs on your computer.
 
-  Windows (64-bit)              CodeSec-Setup-0.3.1.exe
-  Linux (64-bit Intel/AMD)      CodeSec-0.3.1-x86_64.AppImage
+  Windows (64-bit)              CodeSec-Setup-0.3.2.exe
+  Linux (64-bit Intel/AMD)      CodeSec-0.3.2-x86_64.AppImage
 
 
 WINDOWS
 -------
 1. If CodeSec is already open, close it.
-2. Run CodeSec-Setup-0.3.1.exe.
+2. Run CodeSec-Setup-0.3.2.exe.
 3. Windows may show "Windows protected your PC", because the installer is
    not code-signed. If you got the file from a source you trust, click
    "More info", then "Run anyway".
@@ -34,12 +34,12 @@ LINUX
 -----
 There is nothing to install. In a terminal, in the folder with the file:
 
-  chmod +x CodeSec-0.3.1-x86_64.AppImage
-  ./CodeSec-0.3.1-x86_64.AppImage
+  chmod +x CodeSec-0.3.2-x86_64.AppImage
+  ./CodeSec-0.3.2-x86_64.AppImage
 
 To open a project directly:
 
-  ./CodeSec-0.3.1-x86_64.AppImage /path/to/project
+  ./CodeSec-0.3.2-x86_64.AppImage /path/to/project
 
 If it does not start:
 
@@ -248,7 +248,7 @@ SHARING A PROJECT (OPTIONAL)
 5. Send the link. It also works on a phone. You can also use "copy link without token" and
    "copy token" to send the two separately.
 
-Opening a shared project in CodeSec: whoever has CodeSec 0.3.1 or later can click
+Opening a shared project in CodeSec: whoever has CodeSec 0.3.2 or later can click
 "Open in CodeSec" on the page that the link leads to. The project then opens in
 their own CodeSec, with the whole editor. "opens CodeSec" in the "cloud" tab is a
 link that skips the page. You can also use Project > "Join shared project..." and

@@ -1,0 +1,123 @@
+{
+ "appearance": "dark",
+ "noAi": true,
+ "minimumSeverity": "low",
+ "tasks": [],
+ "disabledRules": [],
+ "exclude": [
+  "**/node_modules/**",
+  "**/vendor/**",
+  "**/dist/**",
+  "**/build/**",
+  "**/out/**",
+  "**/.git/**",
+  "**/.venv/**",
+  "**/venv/**",
+  "**/*.min.js"
+ ],
+ "ai": {
+  "enable": false,
+  "provider": "ollama",
+  "endpoint": "http://localhost:11434",
+  "model": "codeprotection:latest",
+  "allowRemoteEndpoint": false,
+  "timeoutSeconds": 90,
+  "maxTokens": 0,
+  "ghostModel": ""
+ },
+ "fuzz": {
+  "enableRun": false,
+  "delivery": "stdin",
+  "command": "",
+  "url": "http://localhost:8000/?input={}",
+  "maxCases": 60,
+  "timeoutMs": 5000,
+  "okExitCodes": [
+   0
+  ]
+ },
+ "cve": {
+  "enableOnline": false,
+  "endpoint": "https://api.osv.dev"
+ },
+ "integrations": {
+  "baseUrl": "",
+  "pentagiPath": "",
+  "pentagiCommand": "docker compose up -d",
+  "hexstrikePath": "",
+  "hexstrikeCommand": ""
+ },
+ "collab": {
+  "ngrokCommand": "ngrok",
+  "ghCommand": "gh",
+  "cloudflaredCommand": "cloudflared",
+  "domain": "",
+  "port": 0,
+  "approve": true,
+  "secrets": [],
+  "name": "",
+  "colour": ""
+ },
+ "agent": {
+  "enableActions": false,
+  "shell": "powershell"
+ },
+ "web": {
+  "enable": false
+ },
+ "vix": {
+  "show": true,
+  "guests": true,
+  "size": "auto",
+  "web": false,
+  "model": ""
+ },
+ "vixcode": {
+  "clientId": ""
+ },
+ "discord": {
+  "enable": false,
+  "names": false,
+  "invite": false,
+  "joinBy": "both",
+  "appId": "",
+  "editing": "Editing {file}",
+  "noFile": "Editing code",
+  "project": "In {project}",
+  "sharing": "Coding together",
+  "button": "Join in browser"
+ },
+ "mcp": {
+  "enable": false,
+  "port": 8765,
+  "token": ""
+ },
+ "claude": {
+  "enable": false,
+  "model": ""
+ },
+ "codex": {
+  "enable": false,
+  "model": ""
+ },
+ "lint": {
+  "enable": true,
+  "compilers": true
+ },
+ "editor": {
+  "languageServers": true,
+  "ghostText": true
+ },
+ "extensions": {
+  "theme": ""
+ },
+ "build": {
+  "command": ""
+ },
+ "test": {
+  "command": ""
+ },
+ "log": {
+  "verbose": false
+ }
+}

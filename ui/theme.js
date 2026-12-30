@@ -18,7 +18,8 @@ function setUiTheme(theme) {
   themeListeners.forEach((fn) => fn());
 }
 
-const TERM_DARK = { background: '#0b0e14', foreground: '#d4d9e6' };
+const cssColour = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
+const termDark = () => ({ background: cssColour('bg'), foreground: cssColour('text') });
 const TERM_LIGHT = {
   background: '#ffffff', foreground: '#1f2737', cursor: '#1f2737', cursorAccent: '#ffffff', selectionBackground: '#b9d2f7',
   black: '#1f2737', red: '#c3203f', green: '#1a7431', yellow: '#7d5c00', blue: '#1560b8', magenta: '#8a3ab9', cyan: '#0b7a72', white: '#56617a',
@@ -27,7 +28,7 @@ const TERM_LIGHT = {
 /** Gives an xterm.js terminal the right colours, now and when they change. */
 function themeTerminal(term) {
   const apply = () => {
-    term.options.theme = { ...(isLight() ? TERM_LIGHT : TERM_DARK), ...(uiTheme && uiTheme.terminal) };
+    term.options.theme = { ...(isLight() ? TERM_LIGHT : termDark()), ...(uiTheme && uiTheme.terminal) };
     term.options.minimumContrastRatio = isLight() || uiTheme ? 4.5 : 1; // programs often pick colours meant for a dark screen
   };
   apply();

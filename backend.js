@@ -74,7 +74,7 @@ async function runHttp(template, data, timeoutMs, signal) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const r = await fetch(url, { signal: controller.signal, redirect: 'manual' });
-    return { code: r.status, stdout: (await r.text()).slice(0, 65536), stderr: '', timedOut: false };
+    return { code: r.status < 500 ? 0 : r.status, stdout: (await r.text()).slice(0, 65536), stderr: '', timedOut: false };
   } catch (e) {
     return { code: null, stdout: '', stderr: String((e && e.message) || e), timedOut: controller.signal.aborted };
   } finally {

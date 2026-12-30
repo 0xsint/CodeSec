@@ -163,6 +163,36 @@ main { flex: 1; min-height: 0; position: relative; }
 #palette-box { width: min(680px, 92vw); margin: 8vh auto 0; background: var(--float); border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); overflow: hidden; }
 #palette-input { width: 100%; box-sizing: border-box; padding: 10px 14px; border: none; border-bottom: 1px solid var(--edge); border-radius: 0; }
 #join { width: min(460px, 92vw); padding: 0 18px 14px; background: var(--float); color: inherit; border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
+#models, #datasets, #teach { width: min(680px, 94vw); max-height: 86vh; padding: 0 18px 14px; background: var(--float); color: inherit; border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); }
+#models[open], #datasets[open] { display: flex; flex-direction: column; }
+#models::backdrop, #datasets::backdrop, #teach::backdrop { background: rgba(5, 8, 14, .45); }
+#models h2, #datasets h2, #teach h2 { margin: 14px 0 0; font-size: 15px; color: var(--strong); }
+#models p, #datasets p, #teach p { margin: 8px 0; color: var(--muted); font-size: 12px; }
+#models #models-state:empty, #datasets #datasets-state:empty { display: none; }
+#models .win-bar, #datasets .win-bar, #teach .win-bar { padding: 6px 0; border: none; }
+#models-text, #datasets-text, #hf-token { flex: 1; min-width: 120px; }
+#models summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+#teach-text { width: 100%; resize: vertical; }
+#models-list { flex: 1; min-height: 0; overflow: auto; }
+#datasets-list { flex: 1 1 auto; min-height: 0; overflow: auto; }
+#datasets-mine { flex: 0 0 auto; max-height: 24vh; overflow: auto; }
+#datasets { width: min(860px, 94vw); }
+#datasets-inside { flex-wrap: wrap; }
+#datasets-inside[hidden] { display: none; }
+#datasets-inside-name { font-family: inherit; overflow-wrap: anywhere; font-size: 13px; }
+#datasets-inside-text { flex: 1; min-width: 130px; }
+#datasets-part { max-width: 220px; }
+.dataset-example { padding: 7px 4px 7px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.dataset-example strong { display: block; font-size: 12px; white-space: pre-wrap; }
+.dataset-example pre { margin: 4px 0 0; max-height: 160px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+.dataset-example small { color: var(--orange); }
+#datasets-mine h3 { margin: 10px 0 4px; font-size: 13px; color: var(--strong); }
+.model-row { display: flex; align-items: center; gap: 8px; padding: 7px 4px 7px 0; border-top: 1px solid var(--line); }
+.model-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.model-row small { display: block; color: var(--muted); }
+.model-row small.model-big { color: var(--orange); }
+.model-row button { white-space: nowrap; }
+#vix-model { flex: 1; min-width: 0; }
 #join::backdrop { background: rgba(5, 8, 14, .45); }
 #join h2 { margin: 14px 0 0; font-size: 15px; color: var(--strong); }
 #join p { margin: 8px 0; color: var(--muted); font-size: 12px; }
@@ -312,6 +342,8 @@ body.no-vix .vix-part { display: none !important; } /* Vix hidden in Settings */
 #ask, #claude-ask { display: flex; gap: 6px; padding: 8px; align-items: flex-end; border-top: 1px solid var(--line); flex: none; }
 #text, #claude-text { flex: 1; resize: none; }
 #claude-key-input { flex: 1; }
+#own-model input { flex: 1; min-width: 160px; }
+#own-model button, #own-model label { white-space: nowrap; }
 #claude-views { border-bottom: 1px solid var(--line); }
 .claude-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #claude-term { flex: 1; min-height: 0; padding: 6px 0 0 8px; overflow: hidden; }
@@ -342,6 +374,8 @@ body.no-vix .vix-part { display: none !important; } /* Vix hidden in Settings */
 .ext-row .ext-what { color: var(--muted); font-size: 12px; }
 .ext-row .ext-state { margin-left: auto; color: var(--green); font-size: 12px; white-space: nowrap; }
 .ext-row button { padding: 1px 8px; font-size: 11.5px; }
+.ext-row .ext-convert { margin-left: auto; white-space: nowrap; }
+.ext-row .ext-state ~ .ext-convert { margin-left: 0; }
 .ext-none { color: var(--faint); margin: 12px 0; }
 
 /* ---- git / source control, cloud ---- */
@@ -375,6 +409,7 @@ body.no-vix .vix-part { display: none !important; } /* Vix hidden in Settings */
 .gen-file-row label { display: flex; align-items: center; gap: 8px; font-family: monospace; font-size: 12.5px; }
 #cloud-body .link-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
 #cloud-body .link-row input { flex: 1; background: var(--deep); }
+#cloud-body .link-row input[type=color] { flex: none; width: 44px; min-width: 0; height: 28px; padding: 2px; cursor: pointer; }
 #join-asks { position: fixed; top: 12px; right: 12px; width: min(380px, 90vw); z-index: 40; }
 .join-ask { margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--yellow); border-radius: 4px; background: var(--ask-bg); box-shadow: 0 6px 20px rgba(0, 0, 0, .4); }
 .join-ask p { margin: 0 0 8px; color: var(--strong); overflow-wrap: anywhere; }

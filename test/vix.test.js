@@ -153,6 +153,40 @@ test('parse reads a tool call as models write it', () => {
   assert.equal(parse('<tool>').call.broken, true);
 });
 
+test('a call without its last </arg> keeps what she wrote', () => {
+  assert.deepEqual(parse('<tool name="write_file">\n<arg name="path">a.py</arg>\n<arg name="content">x = 1\n').call, { name: 'write_file', input: { path: 'a.py', content: 'x = 1\n' } });
+});
+
+test('edits: what she repeats is not there twice, and a whole function replaces the old one', () => {
+  const js = 'function a(p) {\n  return p;\n}\n\nmodule.exports = { a };\n';
+  const twice = 'function a(p) {\n  return p;\n}\n\nfunction b() {\n  return 1;\n}\n\nmodule.exports = { a, b };\n';
+  assert.equal(replaceOnce(js, 'function a(p) {', twice).trim(), twice.trim());
+  const py = 'class S:\n    def get(self, key):\n        return self.d[key]\n\n    def b(self):\n        pass\n';
+  assert.equal(replaceOnce(py, 'return self.d[key]', 'def get(self, key, e=None):\n    return self.d.get(key, e)'), 'class S:\n    def get(self, key, e=None):\n        return self.d.get(key, e)\n\n    def b(self):\n        pass\n');
+});
+
+test('a change that breaks a file is refused, and names that nothing defines are reported', async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vixcheck-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const text = 'function a(p) {\n  return p;\n}\n';
+  fs.writeFileSync(path.join(root, 'a.js'), text);
+  const w = createWorkspace(root, { room: () => 2000 });
+  const broken = await w.execute('edit_file', { path: 'a.js', old_text: '  return p;', new_text: '  return p;\n}' });
+  assert.ok(broken.error && /syntax error/.test(broken.text));
+  assert.equal(fs.readFileSync(path.join(root, 'a.js'), 'utf8'), text);
+  const unknown = await w.execute('edit_file', { path: 'a.js', old_text: 'return p;', new_text: 'return p * rate;' });
+  assert.match(unknown.text, /"rate" \(line 2\) is used but not defined/);
+  assert.equal(w.wrong().length, 1);
+  await w.execute('edit_file', { path: 'a.js', old_text: 'function a(p) {', new_text: 'function a(p, rate) {' });
+  assert.deepEqual(w.wrong(), []);
+  // Only one function of a long file: it is made an edit of that function before the user is asked.
+  const long = `${Array.from({ length: 60 }, (_x, i) => `function f${i}(x) {\n  return x + ${i};\n}\n`).join('\n')}`;
+  fs.writeFileSync(path.join(root, 'long.js'), long);
+  const call = w.prepare({ name: 'write_file', input: { path: 'long.js', content: 'function f7(x) {\n  return x - 7;\n}\n' } });
+  assert.deepEqual(call, { name: 'edit_file', input: { path: 'long.js', old_text: 'function f7(x) {\n  return x + 7;\n}', new_text: 'function f7(x) {\n  return x - 7;\n}' } });
+  assert.match((await w.execute('run_file', { path: 'nothing.js' })).text, /No such file/);
+});
+
 test('edits: exact, or with the spaces of the file, but only in one place', () => {
   assert.equal(replaceOnce('a\nb\n', 'b', '$&'), 'a\n$&\n');
   assert.equal(replaceOnce('if x:\n    a = 1\n    b = 2\n', 'a = 1\nb = 2', 'a = 3\nif a:\n  b = 4'), 'if x:\n    a = 3\n    if a:\n      b = 4\n');
@@ -408,7 +442,7 @@ test('settings from before her show her; the choice to hide her is kept', (t) =>
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = makeStore(dir);
   fs.writeFileSync(store.file, '{"noAi":false}');
-  assert.deepEqual(store.read().vix, { show: true, guests: true, size: 'auto', web: false });
+  assert.deepEqual(store.read().vix, { show: true, guests: true, size: 'auto', web: false, model: '' });
   store.write({ ...store.read(), vix: { ...store.read().vix, show: false } });
   assert.equal(store.read().vix.show, false);
 });

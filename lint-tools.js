@@ -10,6 +10,7 @@
 const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const msvc = require('./msvc');
 
 /* ---------------- finding and running programs ---------------- */
 
@@ -28,12 +29,12 @@ function which(name, env = process.env) {
   return null;
 }
 
-function exec(bin, args, { input, cwd, timeout = 20000, signal } = {}) {
+function exec(bin, args, { input, cwd, env, timeout = 20000, signal } = {}) {
   return new Promise((resolve) => {
     let out = '';
     let child;
     const finish = (code) => resolve({ code, out });
-    try { child = cp.spawn(bin, args, { cwd, windowsHide: true, timeout, signal }); } catch { finish(null); return; }
+    try { child = cp.spawn(bin, args, { cwd, env, windowsHide: true, timeout, signal }); } catch { finish(null); return; }
     const add = (d) => { if (out.length < 4e6) out += d; };
     child.stdout.setEncoding('utf8').on('data', add);
     child.stderr.setEncoding('utf8').on('data', add);
@@ -85,13 +86,13 @@ async function batch(bin, args, files, source, signal) {
   return byFile;
 }
 /** Runs one program per file, a few at a time, and reads its messages. */
-async function each(bin, argsFor, files, source, signal, root, reject) {
+async function each(bin, argsFor, files, source, signal, root, reject, env) {
   const byFile = new Map();
   const queue = [...files];
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (queue.length && !(signal && signal.aborted)) {
       const file = queue.shift();
-      const { code, out } = await exec(bin, argsFor(file), { cwd: root, signal });
+      const { code, out } = await exec(bin, argsFor(file), { cwd: root, env, signal });
       if (code === null || (reject && reject.test(out))) continue;
       const rel = path.relative(root, file).split(path.sep).join('/');
       byFile.set(file, parseOutput(out, { root, source }).filter((p) => p.file === rel).map(({ file: _, ...p }) => ({ ...p, code: 'syntax' })));
@@ -108,14 +109,16 @@ const CHECKERS = [
   { name: 'bash', ext: /\.(sh|bash)$/i, bins: ['bash'], run: (bin, files, signal, root) => each(bin, (f) => ['-n', f.split(path.sep).join('/')], files, 'bash', signal, root) },
   { name: 'gofmt', ext: /\.go$/i, bins: ['gofmt'], run: (bin, files, signal, root) => each(bin, (f) => ['-e', '-l', f], files, 'gofmt', signal, root) },
   // A header that is only found with the project's own flags says nothing about the file.
-  { name: 'gcc', ext: /\.(c|cc|cpp|cxx)$/i, bins: ['gcc', 'clang'], run: (bin, files, signal, root) => each(bin, (f) => ['-fsyntax-only', '-I', root, '-I', path.join(root, 'include'), f], files, 'gcc', signal, root, /No such file or directory|file not found/) },
+  { name: 'gcc', ext: /\.(c|cc|cpp|cxx)$/i, bins: ['gcc', 'clang'], run: (bin, files, signal, root) => each(bin, (f) => ['-fsyntax-only', '-I', root, '-I', path.join(root, 'include'), f], files, 'gcc', signal, root, /No such file or directory|file not found/),
+    // Without those, Visual Studio.
+    instead: (vs, files, signal, root) => each(vs.cl, (f) => [...msvc.FLAGS, ...msvc.standard(f), '/Zs', '/I', root, '/I', path.join(root, 'include'), f], files, 'msvc', signal, root, /\bC1083\b/, vs.env) },
 ];
 const MAX_FILES = 300; // per compiler and scan
 
 const checkable = (file) => CHECKERS.some((c) => c.ext.test(file));
 
 /** A checker that remembers unchanged files, as every save rescans the project. */
-function createChecker({ find = which } = {}) {
+function createChecker({ find = which, findVs = find === which ? msvc.find : async () => null } = {}) {
   const cache = new Map(); // full path -> { stamp, problems }
   /** Checks project files (relative paths). Resolves with [{ file, problems }] for each file a compiler has actually read. */
   return async function checkSyntax(root, rels, { signal } = {}) {
@@ -133,8 +136,9 @@ function createChecker({ find = which } = {}) {
         else if (todo.size < MAX_FILES) todo.set(full, [rel, stamp]);
       }
       const bin = todo.size && c.bins.map((b) => find(b)).find(Boolean);
-      if (!bin) return;
-      const byFile = await c.run(bin, [...todo.keys()], signal, root);
+      const vs = !bin && todo.size && c.instead ? await findVs() : null;
+      if (!bin && !vs) return;
+      const byFile = await (vs ? c.instead(vs, [...todo.keys()], signal, root) : c.run(bin, [...todo.keys()], signal, root));
       if (!byFile || (signal && signal.aborted)) return;
       for (const [full, problems] of byFile) {
         const [rel, stamp] = todo.get(full);

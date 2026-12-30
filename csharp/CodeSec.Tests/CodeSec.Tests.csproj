@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>codesec-tests</AssemblyName>
+    <RootNamespace>CodeSec.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\CodeSec.App\EditorHost.cs" />
+    <Compile Include="..\CodeSec.App\Together.cs" />
+    <ProjectReference Include="..\CodeSec.Core\CodeSec.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -460,7 +460,14 @@ const RULES = [
       if (!use) return null;
       if (/\b(?:return|goto|break|continue|exit)\b[^;]*;/.test(rest.slice(0, use.index))) return null;
       const after = rest.slice(use.index + use[0].length);
-      if (/^\s*=(?!=)/.test(after) || /(?:&|sizeof\s*\(?)\s*$/.test(rest.slice(0, use.index))) return null;
+      if (/^\s*=(?!=)/.test(after)) { // it is given a new value, which may still be read from the freed memory: n = n->next
+        const value = /^[^;]*/.exec(after)[0];
+        const read = new RegExp(`(?<![\\w.>])${name}\\s*(?:->|\\[)`).exec(value);
+        if (!read) return null;
+        const from = m.end + use.index + use[0].length + read.index;
+        return { start: from, end: from + m.match[1].length };
+      }
+      if ( /(?:&|sizeof\s*\(?)\s*$/.test(rest.slice(0, use.index))) return null;
       const start = m.end + use.index;
       return { start, end: start + use[0].length };
     },
@@ -570,5 +577,27 @@ const RULES = [
     good: 'try { save(); } catch (e) { log(e); }',
   },
 ];
+
+/** What `when` says (see rules-more.js), as a test. */
+function testOf(when) {
+  const text = (where, m, f) => (where === 'call' ? f.text.slice(m.start, m.end) : m.args[where] ? f.textOf(m.args[where]) : '');
+  return (m, f) => {
+    if (when.file && !when.file.test(f.src)) return null;
+    if (when.without && when.without.test(f.src)) return null;
+    if (when.line && !when.line.test(f.lineCode(m.start))) return null;
+    if (when.maxArgs !== undefined && m.args.length > when.maxArgs) return null;
+    if (when.explained && f.src.slice(m.start, m.end) !== f.code.slice(m.start, m.end)) return null;
+    if ((when.has || []).some(([where, re]) => !re.test(text(where, m, f)))) return null;
+    if ((when.lacks || []).some(([where, re]) => re.test(text(where, m, f)))) return null;
+    if (when.arg === undefined) return {};
+    const args = when.arg === 'all' ? m.args : [].concat(when.arg).map((i) => m.args[i]).filter(Boolean);
+    return firstFlow(f, args, { sanitizers: when.safe, hot: when.hot, warm: when.warm });
+  };
+}
+for (const rule of require('./rules-more')) RULES.push(rule.when ? { ...rule, test: testOf(rule.when) } : rule);
+
+// More examples for each rule, shown and tested like `bad` and `good`.
+const EXAMPLES = require('./examples.json');
+for (const rule of RULES) rule.more = EXAMPLES[rule.id] || [];
 
 module.exports = { RULES };

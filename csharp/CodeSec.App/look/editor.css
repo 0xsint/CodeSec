@@ -1,0 +1,33 @@
+/* The same look for VS Code's workbench, in its frame. Its colours are in editor.json: these are the shapes and the typefaces,
+   in whatever colours the theme has. */
+@import url(fonts.css);
+:root { --look-sans: "Quicksand", "Segoe UI", system-ui, sans-serif; --look-main: var(--vscode-button-background); }
+html body, html body.monaco-workbench, html body.monaco-workbench .monaco-workbench-part, html body .monaco-workbench-part { font-family: var(--look-sans) !important; font-weight: 500; }
+.monaco-button, .monaco-text-button { border-radius: 999px !important; font-weight: 700; }
+.monaco-button-dropdown > .monaco-button:first-child { border-radius: 999px 0 0 999px !important; }
+.monaco-button-dropdown > .monaco-dropdown-button { border-radius: 0 999px 999px 0 !important; }
+.monaco-inputbox, .monaco-select-box, .suggest-input-container { border-radius: 8px !important; }
+.quick-input-widget { border-radius: 16px !important; }
+.monaco-menu-container, .monaco-menu, .context-view .monaco-scrollable-element { border-radius: 10px; }
+.monaco-dialog-box { border-radius: 22px !important; }
+.notification-toast, .notifications-center { border-radius: 14px !important; }
+.pane-header .title, .composite.title h2 { font-weight: 700 !important; }
+.monaco-list-row { font-weight: 500; }
+/* Only in CodeSec's own two themes: the lit button, and the soft lights where no file is open */
+body[class*="_modern-json"] .monaco-button:not(.secondary, .disabled, .monaco-dropdown-button), body[class*="_modern-json"] .monaco-text-button:not(.secondary, .disabled) { background-image: linear-gradient(135deg, #9a35ea, #6a4df5) !important; }
+body[class*="_modern-json"] .editor-group-container.empty { background:
+  radial-gradient(60vmax 60vmax at 90% -10%, rgb(61 99 255 / .2), transparent 60%),
+  radial-gradient(55vmax 55vmax at -15% 35%, rgb(180 77 255 / .15), transparent 60%),
+  radial-gradient(45vmax 45vmax at 60% 115%, rgb(255 95 168 / .1), transparent 60%) !important; }
+
+/* Who made it, in the middle of the status bar (editor-credit.js): the flag behind the avatar, and its colours along the text, as in LeaguePuppy.
+   It is there whole or not at all: where there is too little room it goes to a second line, which is not seen. */
+.monaco-workbench .part.statusbar > .left-items { flex-grow: 0; }
+#credit { display: flex; flex: 0 1000 auto; flex-wrap: wrap; min-width: 0; height: 22px; margin: 0 auto; overflow: hidden; user-select: none; }
+#credit::before { content: ""; width: 1px; height: 22px; }
+#credit > div { display: flex; flex: none; align-items: center; gap: 6px; height: 22px; padding: 0 12px; white-space: nowrap; font: 700 12px/22px var(--look-sans); }
+#credit img { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(#5bcefa 0 20%, #f5a9b8 0 40%, #ffffff 0 60%, #f5a9b8 0 80%, #5bcefa 0); }
+#credit b { position: relative; font-weight: 700; }
+#credit span { position: relative; background: linear-gradient(90deg, #5bcefa, #f5a9b8, #ffffff, #f5a9b8, #5bcefa); background-clip: text; -webkit-background-clip: text; color: transparent; }
+.vs #credit b::before { content: attr(data-text); position: absolute; inset: 0; color: #a03a6e; -webkit-text-stroke: 2.5px #a03a6e; stroke-linejoin: round; } /* the pale colours need an outline on a light bar */
+.vs #credit b { letter-spacing: .4px; }

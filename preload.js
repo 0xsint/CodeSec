@@ -28,13 +28,18 @@ contextBridge.exposeInMainWorld('codesec', {
   // Claude (Anthropic's Agent SDK working on the open project)
   claudeSend: call('claude-send'), claudeAnswer: call('claude-answer'), claudeStop: call('claude-stop'),
   claudeReset: call('claude-reset'), claudeForget: call('claude-forget'), claudeHasKey: call('claude-has-key'), claudeSetKey: call('claude-set-key'),
+  claudeGuiState: call('claude-gui-state'), onClaudeGui: on('claude-gui'), claudeTermAttach: call('claude-term-attach'), claudeCommands: call('claude-commands'), codexSkills: call('codex-skills'), onClaudeTermGui: on('claude-term-gui'), // the C# version's own screen
   claudeTermStart: call('claude-term-start'), claudeTermWrite: call('claude-term-write'),
   claudeTermResize: call('claude-term-resize'), claudeTermStop: call('claude-term-stop'),
+
+  // Codex, and "Include in Context": only in the C# version
+  codexState: call('codex-state'), codexSignIn: call('codex-sign-in'), codexSend: call('codex-send'), codexAnswer: call('codex-answer'),
+  codexStop: call('codex-stop'), codexReset: call('codex-reset'), codexForget: call('codex-forget'), onCodexGui: on('codex-gui'), onContextInclude: on('context-include'),
 
   // The account on VixCode
   vixcode: call('vixcode'), onVixcode: on('vixcode-event'),
   // Vix, in the code tab
-  vixAsk: call('vix-ask'), vixAnswer: call('vix-answer'), vixStop: call('vix-stop'), vixReset: call('vix-reset'), vixModel: call('vix-status'), vixWeb: call('vix-web'), onVix: on('vix-event'),
+  vixAsk: call('vix-ask'), vixAnswer: call('vix-answer'), vixStop: call('vix-stop'), vixReset: call('vix-reset'), vixModel: call('vix-status'), vixWeb: call('vix-web'), vixChoose: call('vix-model'), onVix: on('vix-event'),
 
   newWindow: call('new-window'), onSettingsChanged: on('settings-changed'),
 
@@ -68,7 +73,7 @@ contextBridge.exposeInMainWorld('codesec', {
 
   // Extensions imported from VS Code
   vscodeStart: call('vscode-start'), onVscodeStopped: on('vscode-stopped'), vscodeFiles: call('vscode-files'), vscodeFileSet: call('vscode-file-set'), onVscodeFile: on('vscode-file'),
-  extList: call('ext-list'), extImport: call('ext-import'), extRemove: call('ext-remove'), extLoad: call('ext-load'),
+  extList: call('ext-list'), extImport: call('ext-import'), extRemove: call('ext-remove'), extLoad: call('ext-load'), extConvert: call('ext-convert'), onExtProgress: on('ext-progress'),
 
   // Git / GitHub
   gitAvailable: call('git-available'), gitStatus: call('git-status'), gitInit: call('git-init'),
@@ -81,9 +86,10 @@ contextBridge.exposeInMainWorld('codesec', {
   ghStatus: call('gh-status'), ghLogin: call('gh-login'), ghPublish: call('gh-publish'),
 
   // The on-device model
-  trainingStatus: call('training-status'), trainingOpen: call('training-open'),
+  trainingStatus: call('training-status'), trainingOpen: call('training-open'), logOpen: call('log-open'),
   trainingTextGet: call('training-text-get'), trainingTextSet: call('training-text-set'),
-  modelStatus: call('model-status'), modelDownload: call('model-download'), modelCancel: call('model-cancel'), onModelProgress: on('model-progress'),
+  modelStatus: call('model-status'), modelDownload: call('model-download'), modelCancel: call('model-cancel'), modelBrowse: call('model-browse'), modelRemove: call('model-remove'), modelSearch: call('model-search'), hfToken: call('hf-token'), onModelProgress: on('model-progress'),
+  datasetSearch: call('dataset-search'), datasetImport: call('dataset-import'), datasetCancel: call('dataset-cancel'), datasetRemove: call('dataset-remove'), datasetPage: call('dataset-page'), datasetLook: call('dataset-look'), datasetLookMine: call('dataset-look-mine'), onDatasetProgress: on('dataset-progress'), onDatasetImported: on('dataset-imported'),
   // Cloud / collaborate
   joinLink: call('join-link'), joinStart: call('join-start'), joinCancel: call('join-cancel'), joinLeave: call('join-leave'), onJoinState: on('join-state'), onJoinEnded: on('join-ended'),
   collabStatus: call('collab-status'), collabStart: call('collab-start'), collabStop: call('collab-stop'),

@@ -78,13 +78,17 @@ const both = (accent, on, line, bg, bar, side, raised, chosen, text) => ({
   'button.background': accent, 'button.hoverBackground': accent, 'extensionButton.prominentBackground': accent, 'extensionButton.prominentForeground': on, 'extensionButton.prominentHoverBackground': accent, 'button.secondaryHoverBackground': chosen, 'button.foreground': on, focusBorder: accent, 'sash.hoverBorder': accent, 'textLink.foreground': accent,
   'sideBar.border': line, 'activityBar.border': line, 'editorGroup.border': line, 'tab.border': line, 'panel.border': line, 'editorGroupHeader.tabsBorder': line,
 })
+// The program around it may have a look of its own: { dark, light }, each { parts, colors, tokens } (csharp/CodeSec.App/look/editor.json).
+const { dark, light } = start.look || {}
+const coloured = (look, ...usual) => ({ ...both(...(look?.parts || usual)), ...look?.colors })
 // What a person has not set themselves in VS Code's settings.
 const DEFAULTS = {
   'workbench.colorTheme': start.light ? LIGHT : DARK,
   'workbench.colorCustomizations': {
-    [`[${DARK}]`]: both('#39d6c9', '#06211f', '#1c2433', '#0b0e14', '#10151f', '#0a0e17', '#141a28', '#1c2740', '#e3e8f5'),
-    [`[${LIGHT}]`]: both('#0a766e', '#ffffff', '#d5dbe7', '#f8f9fc', '#eaeef6', '#eef1f7', '#ffffff', '#d6e2f8', '#0d1420'),
+    [`[${DARK}]`]: coloured(dark, '#39d6c9', '#06211f', '#1c2433', '#0b0e14', '#10151f', '#0a0e17', '#141a28', '#1c2740', '#e3e8f5'),
+    [`[${LIGHT}]`]: coloured(light, '#0a766e', '#ffffff', '#d5dbe7', '#f8f9fc', '#eaeef6', '#eef1f7', '#ffffff', '#d6e2f8', '#0d1420'),
   },
+  ...(start.look && { 'editor.tokenColorCustomizations': { [`[${DARK}]`]: dark.tokens, [`[${LIGHT}]`]: light.tokens } }),
   'editor.fontFamily': FONT, 'editor.fontSize': 13, 'terminal.integrated.fontFamily': FONT, 'terminal.integrated.fontSize': 13,
   'editor.minimap.enabled': false,
   'telemetry.telemetryLevel': 'off',
@@ -184,8 +188,30 @@ if (!localStorage.getItem('opened-before')) {
   setPartVisibility(Parts.PANEL_PART, false)
   setPartVisibility(Parts.AUXILIARYBAR_PART, false)
 }
-const screens = { ai: !!start.ai, vix: !!start.vix }
+/* "Include in Context", for the chats of the C# version (CodeSec.App/look/chats.js). */
+let offered = []
+function offerContext(on) {
+  for (const o of offered) o.dispose()
+  offered = []
+  if (!start.context || !on) return
+  const id = 'codesec.include', command = { id, title: { value: 'Include in Context', original: 'Include in Context' } }
+  offered.push(CommandsRegistry.registerCommand(id, (_services, uri, uris) => {
+    const editor = vscode.window.activeTextEditor
+    const files = (Array.isArray(uris) && uris.length ? uris : [uri?.path ? uri : editor?.document.uri]).filter((u) => u?.path).map((u) => relative(u)).filter(Boolean)
+    // Of the editor's own menu, a selection counts; of the explorer's and a tab's, the files.
+    const fromList = Array.isArray(uris) || (uris && typeof uris === 'object' && 'groupId' in uris)
+    if (!fromList && editor && !editor.selection.isEmpty && relative(editor.document.uri)) {
+      const { selection: s, document } = editor
+      tell({ type: 'include', selection: { file: relative(document.uri), from: s.start.line + 1, to: s.end.line + (s.end.character || s.isSingleLine ? 1 : 0), text: document.getText(s) } })
+    } else if (files.length) tell({ type: 'include', files })
+    else tell({ type: 'problem', text: 'Only files of the open project can be included.' })
+  }))
+  for (const [menu, group] of [[MenuId.ExplorerContext, 'navigation'], [MenuId.EditorTitleContext, '1_codesec'], [MenuId.EditorContext, 'navigation']]) offered.push(MenuRegistry.appendMenuItem(menu, { command, group, order: 100 }))
+  offered.push(MenuRegistry.appendMenuItem(MenuId.CommandPalette, { command: { ...command, category: 'CodeSec' } }))
+}
+const screens = { ai: !!start.ai, vix: !!start.vix, hide: start.hide || [] } // the C# version has one screen for all its chats
 setScreens(screens)
+offerContext(screens.ai)
 
 /* Vix, in the right-hand bar. */
 const views = await getService(IViewsService)
@@ -254,7 +280,7 @@ const requests = {
   },
   'live-msg': ({ msg }) => live.receive(msg),
   // Without its only view the right-hand bar closes by itself: that is not the user hiding her.
-  ai({ on }) { screens.ai = on; if (!on) vixOpen = false; setScreens(screens) },
+  ai({ on }) { if (on !== screens.ai) offerContext(on); screens.ai = on; if (!on) vixOpen = false; setScreens(screens) },
   /** open: also when she is only out of sight, behind another view or in a closed bar. */
   async vix({ on, open }) {
     if (on === screens.vix && !(on && open)) return

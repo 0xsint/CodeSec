@@ -31,7 +31,7 @@ test('run() streams output and reports the exit code', async () => {
 });
 
 test('debug() actually pauses at a real breakpoint and can evaluate there', async (t) => {
-  const file = tmpFile('count.js', ['let x = 1;', 'x = x + 1;', 'console.log("done", x);', ''].join('\n'));
+  const file = tmpFile('my count #1.js', ['let x = 1;', 'x = x + 1;', 'console.log("done", x);', ''].join('\n'));
   const paused = [];
   const consoleLines = [];
   let exited = null;
@@ -50,4 +50,14 @@ test('debug() actually pauses at a real breakpoint and can evaluate there', asyn
   for (let i = 0; i < 100 && exited === null; i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(exited, 0);
   assert.ok(consoleLines.some((l) => l.includes('done')));
+});
+
+test('debug() lets a program end that says nothing, and waits for one that takes its time', async () => {
+  const file = tmpFile('quiet.js', ['setTimeout(() => {', '  process.exitCode = 3;', '}, 3000);', ''].join('\n'));
+  const paused = [];
+  const code = await new Promise((resolve, reject) => {
+    const session = debug(file, [1], { onPaused: (p) => { paused.push(p.line); session.then((s) => s.resume()).catch(reject); }, onExited: resolve });
+    session.catch(reject);
+  });
+  assert.deepEqual([paused, code], [[1], 3]);
 });

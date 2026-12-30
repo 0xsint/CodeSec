@@ -1,0 +1,173 @@
+/* The look of vixcode.demoness.site and demoness.site, for CodeSec in C#. Comes after ui/style.css, which the first CodeSec
+   shares, and gives its variables other values. A colour theme from VS Code still replaces them all (ui/theme-colors.js):
+   it writes them on the root element, and what is only decoration steps back then. */
+@import url(fonts.css);
+:root {
+  --bg: #07060e;
+  --deep: #0a0812;
+  --raised: #13111c;
+  --raised-hover: #1f1b2e;
+  --float: #0f0d18;
+  --selected: #2a2145;
+  --line: #2c283d;
+  --edge: #453e5e;
+  --text: #eeeaff;
+  --strong: #ffffff;
+  --soft: #d9d3ee;
+  --log: #b9b2d0;
+  --tab: #aaa4c0;
+  --muted: #aaa4c0;
+  --faint: #8f89a6;
+  --accent: #b95cff;
+  --accent-soft: #ff7db9;
+  --blue: #8fa5ff;
+  --yellow: #f0cf4c;
+  --red: #ff5d7e;
+  --orange: #ff9b4a;
+  --green: #74e08a;
+  --danger: #ff7d97;
+  --ask-bg: #1a1530;
+  --card-bg: #1b1120;
+  --card-line: #5a2c50;
+  --card-text: #ffb27a;
+  --alert-bg: #34152a;
+  --alert-line: #6e2b50;
+  --alert-text: #ffb4c6;
+  --fix-line: #1c4a2a;
+  --fuzz-line: #4a3f16;
+  --cur-line: #3a341440;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #faf8ff;
+    --deep: #ffffff;
+    --raised: #f3eefc;
+    --raised-hover: #e9e0f8;
+    --float: #ffffff;
+    --selected: #e3d5f7;
+    --line: #e2dbf0;
+    --edge: #b9aed3;
+    --text: #1a1430;
+    --strong: #0d0820;
+    --soft: #352c50;
+    --log: #463d60;
+    --tab: #5d5578;
+    --muted: #5d5578;
+    --faint: #655d80;
+    --accent: #8a2bd6;
+    --accent-soft: #a81263;
+    --blue: #3d52c4;
+    --yellow: #755900;
+    --red: #c4183f;
+    --orange: #a04800;
+    --green: #1b7433;
+    --danger: #b3261e;
+    --ask-bg: #fff8e0;
+    --card-bg: #fff4ec;
+    --card-line: #ecc9ad;
+    --card-text: #8a4300;
+    --alert-bg: #fde6eb;
+    --alert-line: #eab4c0;
+    --alert-text: #95203c;
+    --fix-line: #9fd3ae;
+    --fuzz-line: #dcc780;
+    --cur-line: #fff1b8a0;
+  }
+}
+
+/* Decoration */
+:root {
+  --main: linear-gradient(135deg, #9a35ea, #6a4df5);
+  --main-hover: linear-gradient(135deg, #a23fee, #7355f8);
+  --on-main: #ffffff;
+  --rainbow: linear-gradient(100deg, #b44dff, #ff5fa8 45%, #6f8bff);
+  --glow: 0 0 24px rgb(180 77 255 / .4);
+  --sky:
+    radial-gradient(60vmax 60vmax at 90% -10%, rgb(61 99 255 / .2), transparent 60%),
+    radial-gradient(55vmax 55vmax at -15% 35%, rgb(180 77 255 / .15), transparent 60%),
+    radial-gradient(45vmax 45vmax at 60% 115%, rgb(255 95 168 / .1), transparent 60%);
+  --sans: "Quicksand", "Segoe UI", system-ui, sans-serif;
+  --display: "Cinzel Decorative", "Times New Roman", serif;
+  --mono: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --rainbow: linear-gradient(100deg, #9a35ea, #d62a7f 45%, #4a62e0);
+    --glow: 0 4px 16px rgb(154 53 234 / .25);
+    --sky:
+      radial-gradient(60vmax 60vmax at 90% -10%, rgb(61 99 255 / .08), transparent 60%),
+      radial-gradient(55vmax 55vmax at -15% 35%, rgb(180 77 255 / .08), transparent 60%);
+  }
+}
+:root[style*="--bg:"] {
+  --main: var(--accent); --main-hover: var(--accent-soft); --on-main: var(--bg);
+  --rainbow: linear-gradient(var(--strong), var(--strong)); --glow: none; --sky: none;
+}
+
+body { font: 500 14px/1.55 var(--sans); }
+body, .win { background: var(--sky), var(--bg); }
+pre, code, #output-log, .term-log, #debug-log, .git-log, .git-file-name, .gen-file-row label, #file-path, #explorer, #terminal-form, #debug-form, #terminal-suggest, #task-command, #training-text, #vc-rules, #vc-files, #ssh #files, #ssh #path { font-family: var(--mono); font-variant-ligatures: none; }
+pre, code { font-size: 13px; }
+::selection { background: rgb(180 77 255 / .4); }
+:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
+
+/* Controls: round, and the one that matters in each place is lit */
+button { border-radius: 999px; color: var(--text); font-weight: 600; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+select, input { border-radius: 8px; }
+textarea { border-radius: 14px; padding: 8px 12px; }
+:is(input, textarea, select):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+input[type=checkbox] { accent-color: #9a35ea; }
+#titlebar #back, #ssh #connect, .vc-main, #vix-send, #send, #claude-send, #gen-send, #vc-start, #vc-share-project, #vc-scan, #cloud-share, #settings-save, #map-run, #deps-run, #join-go, #model-get, #vix-get, #vs-install, #claude-term-start, #ext-import { border-color: transparent; background: var(--main) border-box; color: var(--on-main); font-weight: 700; }
+:is(#titlebar #back, #ssh #connect, .vc-main, #vix-send, #send, #claude-send, #gen-send, #vc-start, #vc-share-project, #vc-scan, #cloud-share, #settings-save, #map-run, #deps-run, #join-go, #model-get, #vix-get, #vs-install, #claude-term-start, #ext-import):hover:not(:disabled) { border-color: transparent; background: var(--main-hover) border-box; }
+:is(.vc-main, #vix-send, #send, #claude-send, #gen-send, #vc-start, #ssh #connect):not(:disabled) { box-shadow: var(--glow); }
+.vc-main { margin-top: 10px; padding: 8px 22px; }
+.md .sev { margin-right: 6px; }
+/* Rows of a list are buttons too */
+#explorer .node, .finding, .task .run, .term-tab, .term-tab button, #titlebar #menu button, #ssh .row button { border-radius: 8px; }
+#tabs .tab, .bottom-tabs button, #windows button, .vc-row { border-radius: 0; }
+
+/* Title bar */
+#titlebar { background: var(--float); }
+#titlebar .bar { height: 42px; }
+.brand { display: flex; align-items: center; gap: 8px; margin-right: 4px; color: var(--strong); font: 700 15px/1.2 var(--display); }
+#titlebar #commands { background: var(--raised); border-color: var(--edge); }
+#titlebar #commands:hover { border-color: var(--accent); }
+#titlebar #vix-btn[aria-pressed=true] { background: var(--raised-hover); color: var(--accent-soft); }
+#menu { top: 40px; left: 124px; border-radius: 12px; }
+@media (max-width: 760px) { .brand span { display: none; } #menu { left: 34px; } }
+
+/* Tabs as on VixCode: the chosen one is filled */
+.bottom-tabs { gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.bottom-tabs button { border-radius: 999px; border-bottom: 0; padding: 3px 12px; }
+.bottom-tabs button.on { background: var(--raised-hover); color: var(--strong); }
+#windows button.on { border-image: var(--rainbow) 1; }
+
+/* Headings */
+#join h2, #models h2, #datasets h2, #teach h2, .win-bar > strong, #settings-form legend, #git-body h4, #vc-share > strong { font-family: var(--display); font-weight: 700; color: var(--strong); }
+#join h2, #models h2, #datasets h2, #teach h2 { font-size: 18px; }
+#settings-form legend { font-size: 14px; }
+.md :is(h1, h2, h3, h4) { color: var(--strong); }
+.md h1, .md h2 { font-family: var(--display); }
+
+/* Panels and cards */
+#settings-form fieldset, .gh-account, .git-log, .md .code, #vc-files { border-radius: 14px; }
+#settings-form fieldset { padding: 6px 16px 10px; background: color-mix(in srgb, var(--raised) 55%, transparent); }
+.confirm, .join-ask, .claude-ask, .action-card, .git-merge-banner { border-radius: 14px; }
+.you { padding: 9px 14px; border: 0; border-radius: 14px; background: var(--raised-hover); }
+.vc-finding { border-radius: 0 10px 10px 0; background: var(--raised); }
+.note { font-size: 13px; }
+#palette { background: rgb(7 6 14 / .55); }
+#palette-box { border-radius: 16px; box-shadow: 0 0 60px rgb(180 77 255 / .3); }
+#palette-input, #palette-input:focus-visible { background: none; border-bottom: 1px solid var(--line); box-shadow: none; border-radius: 0; }
+#palette-list .cmd { margin: 0 6px; padding: 5px 10px; border-radius: 8px; }
+#join, #models, #datasets, #teach { border-radius: 22px; box-shadow: 0 0 60px rgb(180 77 255 / .3); }
+#join::backdrop, #models::backdrop, #datasets::backdrop, #teach::backdrop { background: rgb(7 6 14 / .65); }
+#term-tasks { border-radius: 12px; }
+#terminal-suggest { border-radius: 8px; }
+
+/* While the editor starts */
+#vs-body > .empty { font: 700 20px/1.4 var(--display); background: var(--rainbow); background-clip: text; -webkit-background-clip: text; color: transparent; }
+#vs-body > .empty button { font: 600 14px var(--sans); -webkit-text-fill-color: var(--text); }
+#vs-body:has(> iframe) { background: none; }
+::-webkit-scrollbar-track { background: transparent; }

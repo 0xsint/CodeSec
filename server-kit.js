@@ -6,7 +6,7 @@ const path = require('path');
 const { mapLimit } = require('./ssh');
 const { quote } = require('./remote');
 
-const FILES = ['server/codesec.js', 'server/agent.js', 'backend.js', 'git.js', 'console-window.js', 'runtime.js', 'ws-client.js', 'shellrun.js', 'terminals.js', 'complete.js', 'mcp.js', 'outside.js', 'settings.js', 'files.js', 'ghost-context.js', 'scan-worker.js', 'lint.js', 'lint-tools.js', 'collab.js', 'live-docs.js', 'secrets.js', 'detect.js', 'ui/live-ot.js', 'ui/guest.html', 'ui/invite.png', 'package.json'];
+const FILES = ['server/codesec.js', 'server/agent.js', 'backend.js', 'git.js', 'console-window.js', 'runtime.js', 'ws-client.js', 'shellrun.js', 'terminals.js', 'complete.js', 'mcp.js', 'outside.js', 'settings.js', 'files.js', 'ghost-context.js', 'scan-worker.js', 'lint.js', 'lint-tools.js', 'msvc.js', 'collab.js', 'live-docs.js', 'secrets.js', 'detect.js', 'ui/live-ot.js', 'ui/guest.html', 'ui/invite.png', 'package.json'];
 const FOLDERS = ['engine', 'node_modules/acorn', 'node_modules/acorn-jsx', 'node_modules/luaparse'];
 const MIN_NODE = 18;
 

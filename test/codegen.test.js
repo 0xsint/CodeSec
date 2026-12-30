@@ -1,7 +1,6 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('fs');
 const path = require('path');
 
 const DATA_PATH = path.join(__dirname, '..', 'engine', 'codegen-examples.json');
@@ -21,43 +20,23 @@ const FIXTURE = {
   },
 };
 
-function backupDataFile() {
-  const hadFile = fs.existsSync(DATA_PATH);
-  return { hadFile, original: hadFile ? fs.readFileSync(DATA_PATH, 'utf8') : null };
-}
-function restoreDataFile(backup) {
-  delete require.cache[DATA_PATH];
+/** Requires codegen.js fresh with `entry` in place of the dataset. The real file is not touched: tests in other processes read it meanwhile. */
+function withDataset(entry, fn) {
   delete require.cache[MODULE_PATH];
-  if (backup.hadFile) fs.writeFileSync(DATA_PATH, backup.original);
-  else fs.rmSync(DATA_PATH, { force: true });
-}
-
-/** Swaps in a known fixture dataset (independent of whatever the real one holds), requires codegen.js fresh, runs fn, then restores everything. */
-function withFixtureDataset(fn) {
-  const backup = backupDataFile();
-  fs.mkdirSync(path.dirname(DATA_PATH), { recursive: true });
-  fs.writeFileSync(DATA_PATH, JSON.stringify(FIXTURE));
-  delete require.cache[DATA_PATH];
-  delete require.cache[MODULE_PATH];
+  require.cache[DATA_PATH] = entry;
   try {
     fn(require('../engine/codegen'));
   } finally {
-    restoreDataFile(backup);
+    delete require.cache[DATA_PATH];
+    delete require.cache[MODULE_PATH];
   }
 }
 
-/** Forces the "no dataset present" path, regardless of whether the real one exists right now. */
-function withNoDataset(fn) {
-  const backup = backupDataFile();
-  fs.rmSync(DATA_PATH, { force: true });
-  delete require.cache[DATA_PATH];
-  delete require.cache[MODULE_PATH];
-  try {
-    fn(require('../engine/codegen'));
-  } finally {
-    restoreDataFile(backup);
-  }
-}
+/** With a known dataset, whatever the real one holds. */
+const withFixtureDataset = (fn) => withDataset({ id: DATA_PATH, filename: DATA_PATH, loaded: true, exports: FIXTURE }, fn);
+
+/** As if there were no dataset, whether or not the real one exists. */
+const withNoDataset = (fn) => withDataset({ id: DATA_PATH, filename: DATA_PATH, loaded: true, get exports() { throw new Error('Cannot find module'); } }, fn);
 
 test('retrieve() finds the example whose prompt actually overlaps the request, preferring the requested language', () => {
   withFixtureDataset((codegen) => {

@@ -23,7 +23,9 @@ const NEEDS_PACKAGES = [1192, 1259, 2305, 2307, 2503, 2580, 2581, 2582, 2583, 25
 // loader.js (loaded before this file) defines the global `require` AMD loader.
 let editor = null; // the single monaco editor instance; tabs share it via setModel()
 require.config({ paths: { vs: '../node_modules/monaco-editor/min/vs' } });
-require(['vs/editor/editor.main'], () => {
+/** Every script of the page is there. Monaco and the first scan can be sooner, and what they need is partly in the scripts after this one. */
+const pageRead = document.readyState === 'loading' ? new Promise((resolve) => { document.addEventListener('DOMContentLoaded', resolve, { once: true }); }) : Promise.resolve();
+const editorReady = pageRead.then(() => new Promise((resolve, reject) => { require(['vs/editor/editor.main'], resolve, reject); })).then(() => {
   monaco.editor.defineTheme('codesec', { base: isLight() ? 'vs' : 'vs-dark', inherit: true, colors: editorColors(), rules: [] });
   editor = monaco.editor.create($('monaco-editor'), {
     automaticLayout: true, theme: 'codesec', fontSize: 13, minimap: { enabled: false },
@@ -475,12 +477,14 @@ function detachTabs() { for (const tab of openTabs.values()) { const { dirty } =
 api.onCollabLive((msg) => {
   if (msg.type === 'started') {
     liveOn = true;
+    tellColour();
     if (wb()) vsSend({ type: 'live', on: true }); else attachTabs();
   } else if (msg.type === 'stopped') {
     liveOn = false;
     vsSend({ type: 'live', on: false });
     for (const tab of openTabs.values()) if (tab.live) { const { live } = tab; tab.live = null; live.stop(); drawOthers(tab); }
   } else if (msg.type === 'offline' || msg.type === 'online') { // of a project joined in joined.js
+    if (msg.type === 'online') tellColour();
     if (wb()) vsSend({ type: 'live-msg', msg });
     else for (const tab of openTabs.values()) if (tab.live) { if (msg.type === 'online') tab.live.open(); else tab.live.offline(); }
   } else if (msg.type === 'people') { liveNow = msg.people; showPlaces(); } else if (wb()) vsSend({ type: 'live-msg', msg });
@@ -1298,6 +1302,7 @@ function renderCloud(status) {
   $('cloud-share').hidden = !!(status && status.joined);
   if (status && status.joined) {
     renderJoined(body, status.joined);
+    body.append(colourBox());
     $('cloud-ngrok').hidden = $('cloud-domain').hidden = true;
     return;
   }
@@ -1308,7 +1313,7 @@ function renderCloud(status) {
     roLabel.prepend(roInput);
     body.append(el('p', 'empty', hasInfo ? 'Not sharing yet.' : 'Open a folder (not a single file) first.'), roLabel);
     body.append(cloudField('cloud-port', 'local port', settings && settings.collab.port ? settings.collab.port : '', 'any free port'));
-    body.append(approveBox(), vixGuestsBox(), discordBox());
+    body.append(colourBox(), approveBox(), vixGuestsBox(), discordBox());
     $('cloud-ngrok').hidden = $('cloud-domain').hidden = true;
     return;
   }
@@ -1333,7 +1338,7 @@ function renderCloud(status) {
   const people = el('div'); people.id = 'cloud-guests';
   const secret = status.secrets || [];
   body.append(el('p', 'tokens', secret.length ? `Kept secret, guests only see the name: ${secret.slice(0, 12).join(', ')}${secret.length > 12 ? ` and ${secret.length - 12} more` : ''}. Settings can add more.` : 'No secret files such as .env found. If you add one, guests only see its name.'));
-  body.append(roLabel2, approveBox(), vixGuestsBox(status), discordBox(), people);
+  body.append(roLabel2, colourBox(), approveBox(), vixGuestsBox(status), discordBox(), people);
   showGuests({ readOnly: status.readOnly, list: status.guestList || [] });
   if (status.publicUrl) {
     body.append(linkRow('public (ngrok)', `${status.publicUrl}/?token=${status.token}`), tokenRow(status.publicUrl, status.token));
@@ -1350,6 +1355,36 @@ function renderCloud(status) {
   $('cloud-domain').hidden = !!status.domainUrl;
 }
 
+/** Tells the others which colour this person's cursor has. Only the C# version has the setting. */
+function tellColour() { if (liveOn && settings && settings.collab.colour !== undefined) api.collabLiveSend({ type: 'colour', colour: settings.collab.colour || null }); }
+/** For the Cloud tab: the colour of one's own cursor, for a project shared or joined. */
+function colourBox() {
+  if (!settings || settings.collab.colour === undefined) return '';
+  const row = el('div', 'link-row');
+  const input = el('input'); input.type = 'color'; input.id = 'cloud-colour';
+  const name = el('label', '', 'your cursor'); name.htmlFor = input.id;
+  const auto = el('button', '', 'automatic'); auto.title = 'Let CodeSec choose the colour';
+  const note = el('span', 'tokens');
+  const show = () => {
+    const { colour } = settings.collab;
+    input.value = colour || LiveCursors.colourOf(0);
+    auto.disabled = !colour;
+    note.textContent = colour ? 'Everyone in the shared project sees your cursor in this colour.' : 'CodeSec chooses the colour. Click it to choose your own.';
+  };
+  const set = async (colour) => {
+    try {
+      const now = await api.settingsGet();
+      settings = await api.settingsSet({ ...now, collab: { ...now.collab, colour } });
+      tellColour();
+    } catch (err) { $('cloud-status').textContent = message(err); }
+    show();
+  };
+  input.onchange = () => set(input.value);
+  auto.onclick = () => set('');
+  show();
+  row.append(name, input, auto, note);
+  return row;
+}
 /** For the Cloud tab: whether people wait until the user lets them in. */
 function approveBox() {
   const label = el('label', '', ' ask me before anyone joins (nobody sees a file until you allow them)');
@@ -1609,14 +1644,16 @@ async function loadModels(select) {
 async function showModelBar() {
   const s = await api.modelStatus();
   $('model-bar').hidden = !s.offer && !s.downloading;
+  $('model-get').hidden = !s.offer;
+  $('own-model').hidden = $('model-remove').hidden = !s.own; // only the C# version can
 }
 /** What is in the user's training data folder (see engine/training.js). */
 async function showTraining(status = api.trainingStatus()) {
   try {
-    const { files, count } = await status;
+    const { files, datasets = [], count } = await status;
     const bad = files.filter((f) => f.problem);
     $('training-info').textContent = [
-      count ? `${count} ${count === 1 ? 'entry' : 'entries'} from ${files.length - bad.length} file(s) and the box below; the ones that fit go with each question` : 'add files with your own examples; the model gets the ones that fit each question',
+      count ? `${count} ${count === 1 ? 'entry' : 'entries'} from ${files.length - bad.length} file(s)${datasets.length ? `, ${datasets.length} dataset(s)` : ''} and the box below; the ones that fit go with each question` : 'add files with your own examples; the model gets the ones that fit each question',
       ...bad.map((f) => `${f.name} not used: ${f.problem}`),
     ].join(' · ');
   } catch (err) { $('training-info').textContent = message(err); }
@@ -1641,27 +1678,48 @@ $('training-save').onclick = async () => {
   } catch (err) { $('training-save-status').textContent = message(err); }
 };
 $('training-text').oninput = () => { $('training-save-status').textContent = 'unsaved changes.'; };
-api.onModelProgress(({ text, name }) => { $(name === 'vix:latest' ? 'vix-get-status' : 'model-status').textContent = text; if (name === 'vix:latest' && !$('model-cancel').hidden) $('model-status').textContent = text; });
-/** Downloads one of the models offered, and chooses it in the list it was asked for. */
+api.onModelProgress(({ text, name }) => { $(name === 'vix:latest' || !$('vix-get-stop').hidden ? 'vix-get-status' : 'model-status').textContent = text; if (name === 'vix:latest' && !$('model-cancel').hidden) $('model-status').textContent = text; });
+/** After a model came or went. */
+const refreshModels = () => Promise.all([loadModels(), loadModels($('gen-model')), ...($('vc-model').options.length ? [vcLoadModels()] : []), showModelBar(), showVixBar()]);
+/** Downloads one of the models offered, or any other by its name or address, and chooses it in the list it was asked for. */
 async function getModel(name, sel = $('model')) {
+  if ($('model-get').disabled) return false; // one at a time
   if (sel !== $('model')) showWindow('chat'); // the progress is there
   $('model-bar').hidden = false;
-  $('model-get').disabled = true;
+  $('model-get').disabled = $('own-model-get').disabled = true;
+  let ok = false;
   $('model-cancel').hidden = false;
   $('model-status').textContent = 'looking for Ollama…';
   try {
     const r = await api.modelDownload(name);
     $('model-status').textContent = r.ok ? '' : r.cancelled ? 'cancelled. What was downloaded is kept for next time.' : r.error;
-    if (r.ok) {
+    ok = !!r.ok;
+    if (ok) {
+      name = r.name || name;
       $('log').replaceChildren(el('p', 'empty', 'The model is ready. Ask it something.'));
       $('gen-log').replaceChildren(el('p', 'empty', 'Describe what you want below, then generate.'));
-      await Promise.all([loadModels(), loadModels($('gen-model')), ...($('vc-model').options.length ? [vcLoadModels()] : []), showModelBar(), showVixBar()]);
+      await refreshModels();
       if (name && [...sel.options].some((o) => o.value === name)) sel.value = sel.dataset.before = name;
     }
   } catch (err) { $('model-status').textContent = message(err); }
-  $('model-get').disabled = false;
+  $('model-get').disabled = $('own-model-get').disabled = false;
   $('model-cancel').hidden = true;
+  return ok;
 }
+$('own-model').onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $('own-model-name').value.trim();
+  if (name && await getModel(name)) $('own-model-name').value = '';
+};
+$('model-remove').onclick = async () => {
+  const name = $('model').value;
+  if (!name) return;
+  $('model-remove').disabled = true;
+  try {
+    if ((await api.modelRemove(name)).ok) { await refreshModels(); $('status').textContent = `${name} was removed.`; }
+  } catch (err) { $('model-bar').hidden = false; $('model-status').textContent = message(err); }
+  $('model-remove').disabled = false;
+};
 $('model-get').onclick = () => getModel();
 $('model-cancel').onclick = () => api.modelCancel();
 let chatWaiting = null; // the "thinking…" line of the running chat turn
@@ -2116,9 +2174,13 @@ const SCHEMA = [
     { key: 'web.enable', label: 'enable', type: 'bool', hint: 'the on-device model may search the web and read public pages; queries and page addresses go to Exa (mcp.exa.ai)' },
   ] },
   { title: 'Vix', ai: true, fields: [
-    { key: 'vix.show', label: 'show Vix on the right side', type: 'bool', hint: 'an assistant based on Qwen2.5-Coder 7B. The Vix button at the top right does the same. She runs on this computer and asks before she changes or runs anything' },
+    { key: 'vix.show', label: 'show Vix on the right side', type: 'bool', hint: 'an assistant that uses Qwen2.5-Coder 7B, or another model you choose in her tab. The Vix button at the top right does the same. She runs on this computer and asks before she changes or runs anything' },
     { key: 'vix.guests', label: 'let guests chat with Vix', type: 'bool', hint: 'people you share a project with in the Cloud tab can talk to her in their browser. For them she cannot open, change or run files, but she uses this computer to answer' },
-    { key: 'vix.size', label: 'size', type: 'select', options: ['auto', 'normal', 'light'], hint: 'normal is a 4.7 GB download, light 3.8 GB for computers with less than 12 GB of memory; auto chooses by that. After a change, the Vix tab offers the other one' },
+    { key: 'vix.size', label: 'size', type: 'select', options: ['auto', 'normal', 'light'], hint: 'of her own model. normal is a 4.7 GB download, light 3.8 GB for computers with less than 12 GB of memory; auto chooses by that. After a change, the Vix tab offers the other one' },
+  ] },
+  { title: 'Verbose log', ai: true, only: 'log', fields: [ // only the C# version has it
+    { key: 'log.verbose', label: 'log Chat, Generate and Vix', type: 'bool', hint: 'writes everything sent to the on-device model, its answers, Vix\'s tools, errors and timings to ai.log on this computer. That includes your code and conversations, so look through it before you give it to someone. At 10 MB a new file is started, and one old one is kept' },
+    { key: 'log.open', label: 'log folder', type: 'button', text: 'open', run: () => api.logOpen() },
   ] },
   { title: 'VixCode (online)', ai: true, fields: [
     { key: 'vixcode.clientId', label: 'app ID', type: 'text', hint: 'only for your own copy of CodeSec: its client ID on vixcode.demoness.site, which starts with app_. Empty = the built-in one' },
@@ -2126,6 +2188,10 @@ const SCHEMA = [
   { title: 'Claude (online)', ai: true, fields: [
     { key: 'claude.enable', label: 'enable', type: 'bool', hint: 'sends your messages and the files Claude reads to Anthropic' },
     { key: 'claude.model', label: 'model', type: 'text', hint: 'empty = default; otherwise e.g. opus, sonnet, haiku or a full model name' },
+  ] },
+  { title: 'Codex (online)', ai: true, only: 'codex', fields: [ // only the C# version has it
+    { key: 'codex.enable', label: 'enable', type: 'bool', hint: 'sends your messages and the files Codex reads to OpenAI' },
+    { key: 'codex.model', label: 'model', type: 'text', hint: 'empty = default; the Codex tab of the chat lists the others' },
   ] },
   { title: 'Build & test', fields: [
     { key: 'build.command', label: 'build command', type: 'text', hint: 'empty = auto-detect (npm run build, go build, cargo build, make, ...). Used by "compile project" in the Problems tab, the AI\'s "build the project" action and MCP\'s build_project tool.' },
@@ -2135,13 +2201,15 @@ const SCHEMA = [
     { key: 'mcp.port', label: 'port', type: 'number', hint: '0 = pick a free port automatically. Start/stop it, and see its URL and token, from the Cloud tab.' },
   ] },
 ];
+/** Groups that this version of CodeSec has. */
+const settingGroups = () => SCHEMA.filter((g) => !g.only || settings[g.only]);
 const getPath = (obj, key) => key.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
 const setPath = (obj, key, val) => { const ks = key.split('.'); let o = obj; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = val; };
 
 function buildSettingsForm() {
   const form = $('settings-form');
   form.replaceChildren();
-  for (const group of SCHEMA) {
+  for (const group of settingGroups()) {
     const fs = el('fieldset', group.ai ? 'ai-part' : '');
     fs.append(el('legend', '', group.title));
     for (const f of group.fields) {
@@ -2155,6 +2223,9 @@ function buildSettingsForm() {
         input.append(...f.options.map((o) => new Option(o, o, false, o === value)));
       } else if (f.type === 'bool') {
         input = el('input'); input.type = 'checkbox'; input.id = f.key; input.checked = !!value;
+      } else if (f.type === 'button') {
+        input = el('button', '', f.text); input.type = 'button'; input.id = f.key;
+        input.onclick = () => f.run().catch((err) => { $('settings-status').textContent = message(err); });
       } else if (f.type === 'number') {
         input = el('input'); input.type = 'number'; input.id = f.key; input.value = value;
       } else if (f.type === 'list') {
@@ -2174,8 +2245,9 @@ function buildSettingsForm() {
 
 $('settings-save').onclick = async () => {
   const next = JSON.parse(JSON.stringify(settings));
-  for (const group of SCHEMA) {
+  for (const group of settingGroups()) {
     for (const f of group.fields) {
+      if (f.type === 'button') continue;
       const input = $(f.key);
       if (f.type === 'select') setPath(next, f.key, input.value);
       else if (f.type === 'bool') setPath(next, f.key, input.checked);
@@ -2275,8 +2347,7 @@ document.addEventListener('drop', (e) => {
 });
 
 (async () => {
-  // The scan that ready() starts may answer at once, and what handles that is partly in the scripts after this one.
-  if (document.readyState === 'loading') await new Promise((resolve) => { document.addEventListener('DOMContentLoaded', resolve, { once: true }); });
+  await pageRead;
   features = await api.features();
   settings = await api.ready();
   if (editor && !settings.editor.languageServers) useBuiltInScripts(true);

@@ -24,10 +24,10 @@ export const SCREENS = [
 const boxes = new Map() // id -> the empty box of that view
 const shown = new Map() // id -> what takes the view away again
 
-/** Puts the screens in the bars; those that use AI only if it is on, and Vix only if she is not hidden. */
-export function setScreens({ ai, vix }) {
+/** Puts the screens in the bars; those that use AI only if it is on, and Vix only if she is not hidden. hide: those the app has elsewhere. */
+export function setScreens({ ai, vix, hide = [] }) {
   SCREENS.forEach((s, i) => {
-    const want = (ai || !s.ai) && (vix || s.id !== 'vix')
+    const want = (ai || !s.ai) && (vix || s.id !== 'vix') && !hide.includes(s.id)
     if (want && !shown.has(s.id)) {
       shown.set(s.id, registerCustomView({
         id: `codesec.${s.id}`, name: s.name, icon: s.icon, order: 20 + i, location: s.right ? ViewContainerLocation.AuxiliaryBar : ViewContainerLocation.Sidebar,

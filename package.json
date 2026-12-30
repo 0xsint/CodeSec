@@ -1,7 +1,7 @@
 {
   "name": "codesec",
   "productName": "CodeSec",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Finds vulnerable code in a project, explains the risk and offers fixes. Runs on your machine.",
   "author": "local",
   "license": "UNLICENSED",
@@ -54,6 +54,8 @@
       "model.js",
       "vix.js",
       "vix-tools.js",
+      "vix-check.js",
+      "msvc.js",
       "vixcode.js",
       "upload-rules.js",
       "tasks.js",

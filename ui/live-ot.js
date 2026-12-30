@@ -180,6 +180,13 @@
 
   // One for each person, by the number the server gives them. Dark letters are readable on all of them.
   const COLOURS = ['#ff9b7a', '#6fb1ff', '#62d391', '#e8bd4f', '#cf97f5', '#f58bb8', '#55c8d8', '#aebd68'];
+  /** The colour of a person: one they chose (#rrggbb), or one of the above by number. It comes from strangers and goes into styles, so nothing else gets through. */
+  const colourOf = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : COLOURS[Number(c) % COLOURS.length] || COLOURS[0]);
+  /** What can be read on it: dark or white text. */
+  function inkOn(colour) {
+    const [r, g, b] = [1, 3, 5].map((i) => (parseInt(colour.slice(i, i + 2), 16) / 255) ** 2.2);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? '#10151f' : '#ffffff';
+  }
   const LOOK_MS = 40; // moving the cursor without typing is told at most this often
 
   /**
@@ -373,5 +380,5 @@
     }
   }
 
-  return { apply, diff, diffLines, compose, transform, moveIndex, placeOf, isOp, isNoop, COLOURS, LiveClient };
+  return { apply, diff, diffLines, compose, transform, moveIndex, placeOf, isOp, isNoop, COLOURS, colourOf, inkOn, LiveClient };
 }));
