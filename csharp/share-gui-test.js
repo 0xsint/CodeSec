@@ -58,6 +58,12 @@ inWindow(async ({ js, shot, app, project }) => {
       assert.ok(await js("document.getElementById('cloud-codex-runs').hidden && !document.getElementById('cloud-codex-commands').checked"));
       await js("showRunAsk({ id: 5, name: 'Kim', command: 'npm test\\n<b>x</b>', folder: 'C:/work/site' }); showGuests({ list: [] })");
       assert.match(await js("document.getElementById('run-ask-5').textContent"), /guest "Kim", Codex wants to run this on your computer:npm test\n<b>x<\/b>In C:\/work\/site/);
+      await js("document.querySelector('#run-ask-5 button:last-of-type').click(); showRunAsk({ id: 6, name: 'Kim', command: 'npm test', folder: '/srv/app', server: 'me@there' }, 'claude')");
+      assert.match(await js("document.getElementById('run-ask-6').textContent"), /Claude Code wants to run this on the server me@there:npm test[^]*to the guest and to Anthropic/);
+      await js("document.querySelector('#run-ask-6 button:last-of-type').click(); showRunAsk({ id: 5, name: 'Kim', command: 'npm test', folder: 'C:/work/site' })");
+      assert.ok(await js("!document.getElementById('run-ask-6') && document.getElementById('cloud-claude-limit-row').style.display === 'none'"));
+      await js("showGuestAi('claude', { on: true, ready: false, error: '', spent: 0.5 })");
+      assert.match(await js("document.getElementById('cloud-claude-limit-row').textContent + document.getElementById('cloud-claude-note').textContent"), /about \$0\.50 used this month[^]*Finish signing in to Claude Code[^]*sign in/);
       await shot('s-run');
       await js("[...document.querySelectorAll('#run-ask-5 button')].find((b) => b.textContent === \"don't run\").click()");
       assert.ok(await js("!document.getElementById('run-ask-5')"));

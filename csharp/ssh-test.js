@@ -7,6 +7,9 @@ const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { backend } = require('./backend-help');
+const codexTest = require('./codex-test');
+const claudeTest = require('./claude-guests-test');
+const acpTest = require('./acp-test');
 
 const run = (...args) => new Promise((yes, no) => cp.execFile('docker', args, { maxBuffer: 1e8 }, (e, out, err) => (e ? no(new Error(err || e.message)) : yes(out.trim()))));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -155,6 +158,175 @@ test('ssh', opt, async (all) => {
       await s.ask('open-path', s.root);
       for (let i = 0; i < 60; i++) { try { await s.there('pgrep', '-f', 'app-server'); await wait(100); } catch { break; } }
       await assert.rejects(s.there('pgrep', '-f', 'app-server'), 'nothing of it stays behind');
+    }),
+    all.test('opencode and Copilot there: where they start, how Copilot is signed in, and that nothing stays', async (t) => {
+      const s = await server(t, undefined, { CODESEC_OPENCODE: 'not-here', CODESEC_COPILOT: 'not-here' }, { opencode: { enable: true, model: '' }, copilot: { enable: true, model: '' } });
+      const { id } = await s.connect();
+      await s.r('ssh-open-folder', id, '/srv/app');
+      for (const name of ['opencode', 'copilot']) {
+        assert.deepEqual(await s.ask(`${name}-state`), { missing: true, server: id });
+        const text = `#!/usr/bin/env node
+          const say = (x) => console.log(JSON.stringify({ jsonrpc: '2.0', ...x })), fs = require('fs'), mark = process.env.HOME + '/signed-${name}';
+          if (process.argv[2] === 'login') { console.error('To authenticate, visit https://github.com/login/device and enter code ABCD-1234.'); setTimeout(() => fs.writeFileSync(mark, ''), 700); }
+          else require('readline').createInterface({ input: process.stdin }).on('line', (l) => { const m = JSON.parse(l); if (m.id === undefined) return;
+            if (m.method === 'initialize') return say({ id: m.id, result: { protocolVersion: 1, agentInfo: { version: '9.0.0' } } });
+            if (m.method === 'session/new') { if ('${name}' === 'copilot' && !fs.existsSync(mark)) return say({ id: m.id, error: { code: -32000, message: 'Authentication required' } }); return say({ id: m.id, result: { sessionId: 's' } }); }
+            if (m.method === 'session/prompt') { say({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify([process.cwd(), process.argv.slice(2), !!process.env.OPENCODE_CONFIG_CONTENT, fs.readdirSync('.').length, m.params.prompt.map((i) => i.type)]) } } } }); return say({ id: m.id, result: { stopReason: 'end_turn' } }); }
+            say({ id: m.id, result: {} }); });`;
+        await s.there('sh', '-c', `mkdir -p ~/.nvm/versions/node/v20/bin && cd ~/.nvm/versions/node/v20/bin && echo '${Buffer.from(text).toString('base64')}' | base64 -d > ${name} && chmod 755 ${name}`);
+        if (name === 'copilot') {
+          await s.there('sh', '-c', 'mkdir -p ~/.codesec/empty && touch ~/.codesec/empty/left'); // by a command
+          assert.equal((await s.ask('copilot-state')).ready, false);
+          assert.deepEqual(await s.ask('copilot-sign-in'), { code: 'ABCD-1234', page: 'https://github.com/login/device' });
+          for (let i = 0; i < 100 && !s.events.some((e) => e[0] === 'copilot-gui' && e[1].type === 'account'); i++) await wait(50);
+          assert.equal(s.events.find((e) => e[0] === 'copilot-gui' && e[1].type === 'account')[1].error, '');
+        }
+        assert.deepEqual([(await s.ask(`${name}-state`)).ready, (await s.ask(`${name}-state`)).server], [true, id]);
+        await s.ask(`${name}-send`, { text: 'hi', mode: 'ask', files: [{ name: 'dot.png', type: 'image/png', data: require('./codex-test').PNG }] });
+        const said = JSON.parse(s.events.filter((e) => e[0] === `${name}-gui` && e[1].type === 'text').at(-1)[1].html.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"'));
+        if (name === 'opencode') assert.deepEqual(said, ['/srv/app', ['acp'], true, 3, ['image', 'text']]);
+        else assert.deepEqual(said, ['/home/me/.codesec/empty', ['--acp', '--add-dir', '/srv/app', '--disallow-temp-dir'], false, 0, ['text', 'image', 'text']]);
+        await assert.rejects(s.ask(`${name}-send`, { text: 'hi', mode: 'ask', files: [{ name: 'x.bin', data: Buffer.from('a\0b').toString('base64') }] }), /cannot go along to the server/);
+      }
+      await s.ask('open-path', s.root);
+      const running = async () => (await s.there('sh', '-c', 'ps -eo args= | grep -E "bin/(opencode|copilot)" | grep -v grep || true')).trim();
+      for (let i = 0; i < 60 && await running(); i++) await wait(100);
+      assert.equal(await running(), '', 'nothing of them stays behind');
+    }),
+    ...Object.keys(acpTest.program).map((who) => all.test(`guests of a project there talk to ${who}, which runs here, and its commands there`, { skip: !acpTest.program[who] && `${who} is not installed` }, async (t) => {
+      const direct = (command) => [/run_command/, { command }];
+      const m = await acpTest.model(['Hi there.', direct('uname > made.txt; echo printed'), 'Made it.', direct('echo bad > bad.txt'), 'Then not.', 'Only talk.']);
+      t.after(m.close);
+      const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'codesec-acp-'));
+      const s = await server(t, undefined, acpTest.around(who, home, 'http://127.0.0.1:9/v1'), { collab: { approve: false } });
+      t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 }));
+      const until = async (what, why) => { for (let i = 0; i < 400; i++) { const v = what(); if (v) return v; await wait(50); } throw new Error(why); };
+      const { id } = await s.connect();
+      await s.r('ssh-open-folder', id, '/srv/app');
+      const share = await s.ask('collab-start', { readOnly: false });
+      const ws = new WebSocket(`ws://127.0.0.1:${share.port}/ws?token=${share.token}`), got = [];
+      ws.onmessage = (e) => got.push(JSON.parse(e.data)); t.after(() => ws.close());
+      assert.equal((await until(() => got.find((x) => x.type === 'hello'), 'no page'))[who], false, 'off until the host turns it on');
+      const send = (k, text) => ws.send(JSON.stringify({ type: `${who}-ask`, id: k, text }));
+      const done = (k) => until(() => got.find((x) => x.type === who && x.id === k && x.done), `no answer ${k}`);
+      const asked = (nth) => until(() => s.events.filter((e) => e[0] === `${who}-guests-ask` && !e[1].gone)[nth - 1], `not asked ${nth}`).then((e) => e[1]);
+      const there = (f) => s.there('sh', '-c', `cat /srv/app/${f} 2>/dev/null || echo none`);
+      await s.ask(`${who}-guests-model`, m.at, 'm', 'k');
+      assert.equal((await s.ask(`${who}-guests`, true)).ready, true);
+      await until(() => got.some((x) => x.type === `${who}-on` && x.on), 'the guests were not told');
+      send(1, 'hello'); assert.equal((await done(1)).text, 'Hi there.');
+      await s.ask(`${who}-guests-commands`, true);
+      send(2, 'make it'); const first = await asked(1);
+      assert.deepEqual([first.command, first.folder, first.server], ['uname > made.txt; echo printed', '/srv/app', id]);
+      assert.equal(await there('made.txt'), 'none', 'not before the host has agreed');
+      await s.ask(`${who}-guests-answer`, first.id, true);
+      assert.equal((await done(2)).text, 'Made it.');
+      assert.equal(await there('made.txt'), 'Linux');
+      send(3, 'and this'); await s.ask(`${who}-guests-answer`, (await asked(2)).id, false);
+      assert.equal((await done(3)).text, 'Then not.');
+      assert.equal(await there('bad.txt'), 'none');
+      await s.ask('collab-set-readonly', true); await wait(200);
+      const before = m.seen.length;
+      send(5, 'hello'); assert.equal((await done(5)).text, 'Only talk.');
+      assert.deepEqual(m.seen[before].names, [], 'who may only read has no commands');
+      await s.ask('collab-stop');
+    })),
+    all.test('guests of a project there talk to Codex, which runs here, and its commands there', { skip: !codexTest.installed && 'Codex is not installed' }, async (t) => {
+      let n = 0;
+      const direct = (command) => [{ type: 'function_call', id: `s${++n}`, call_id: `k${n}`, name: 'run_command', arguments: JSON.stringify({ command }) }];
+      const m = await codexTest.model([[codexTest.say('Hi there.')], direct('uname > made.txt; echo printed'), [codexTest.say('Made it.')], direct('echo bad > bad.txt'), [codexTest.say('Then not.')], direct('sleep 60; echo bad > bad.txt'), [codexTest.say('Only talk.')], [codexTest.say('Again.')]]);
+      t.after(m.close);
+      const s = await server(t, undefined, { CODESEC_TEST_CODEX: `model = "gpt-6.3-astra"\nmodel_provider = "here"\nmodel_providers.here.name = "here"\nmodel_providers.here.base_url = "http://127.0.0.1:${m.port}/v1"\nmodel_providers.here.wire_api = "responses"\n` }, { collab: { approve: false } });
+      const until = async (what, why) => { for (let i = 0; i < 400; i++) { const v = what(); if (v) return v; await wait(50); } throw new Error(why); };
+      const { id } = await s.connect();
+      await s.r('ssh-open-folder', id, '/srv/app');
+      const share = await s.ask('collab-start', { readOnly: false });
+      const ws = new WebSocket(`ws://127.0.0.1:${share.port}/ws?token=${share.token}`), got = [];
+      ws.onmessage = (e) => got.push(JSON.parse(e.data)); t.after(() => ws.close());
+      assert.equal((await until(() => got.find((x) => x.type === 'hello'), 'no page')).codex, false, 'off until the host turns it on');
+      const send = (k, text) => ws.send(JSON.stringify({ type: 'codex-ask', id: k, text }));
+      const done = (k) => until(() => got.find((x) => x.type === 'codex' && x.id === k && x.done), `no answer ${k}`);
+      const asked = (nth) => until(() => s.events.filter((e) => e[0] === 'codex-guests-ask' && !e[1].gone)[nth - 1], `not asked ${nth}`).then((e) => e[1]);
+      const there = (f) => s.there('sh', '-c', `cat /srv/app/${f} 2>/dev/null || echo none`);
+      assert.equal((await s.ask('codex-guests', true)).ready, true);
+      await until(() => got.some((x) => x.type === 'codex-on' && x.on), 'the guests were not told');
+      send(1, 'hello'); assert.equal((await done(1)).text, 'Hi there.');
+      await s.ask('codex-guests-commands', true);
+      send(2, 'make it'); const first = await asked(1);
+      assert.deepEqual([first.command, first.folder, first.server], ['uname > made.txt; echo printed', '/srv/app', id]);
+      assert.equal(await there('made.txt'), 'none', 'not before the host has agreed');
+      await s.ask('codex-guests-answer', first.id, true);
+      assert.equal((await done(2)).text, 'Made it.');
+      assert.equal(await there('made.txt'), 'Linux');
+      assert.match(JSON.stringify(m.seen[2].input), /exit code: 0[^]*printed/);
+      assert.ok(got.some((x) => /^Codex runs: uname/.test(x.note || '')));
+      send(3, 'and this'); await s.ask('codex-guests-answer', (await asked(2)).id, false);
+      assert.equal((await done(3)).text, 'Then not.');
+      // A guest who stops ends the command over there too.
+      send(4, 'slow'); await s.ask('codex-guests-answer', (await asked(3)).id, true);
+      await until(() => got.some((x) => x.id === 4 && x.state === 'running'), 'it did not run'); await wait(300);
+      assert.match(await s.there('pgrep', '-f', 'sleep 60'), /\d/);
+      ws.send(JSON.stringify({ type: 'codex-stop' })); await done(4);
+      let left = true; for (let i = 0; i < 60 && left; i++) { await wait(100); left = (await s.there('sh', '-c', 'ps -C sleep -o stat=,args= || true')).split('\n').some((l) => /sleep 6[01]/.test(l) && !l.startsWith('Z')); } // Z: it ended, but nothing in this container collects it
+      assert.ok(!left, `the command was not ended: ${await s.there('ps', '-ef')}`);
+      // Who may only read is offered no commands.
+      await s.ask('collab-set-readonly', true); await wait(200);
+      const before = m.seen.length;
+      send(5, 'hello'); assert.equal((await done(5)).text, 'Only talk.');
+      assert.ok(!JSON.stringify(m.seen[before].input.filter((i) => i.type === 'additional_tools')).includes('run_command'));
+      assert.equal(await there('bad.txt'), 'none');
+      assert.equal(await s.there('sh', '-c', 'find / -name auth.json -path "*codex*" 2>/dev/null | wc -l'), '0', 'nothing of the sign-in is over there');
+      await s.ask('codex-guests', false);
+      await until(() => got.filter((x) => x.type === 'codex-on').at(-1).on === false, 'it stayed on');
+      await s.ask('collab-stop');
+    }),
+    all.test('guests of a project there talk to Claude Code, which runs here, and its commands there', { skip: !claudeTest.installed && 'Claude Code is not installed' }, async (t) => {
+      const { command } = claudeTest;
+      const m = await claudeTest.model(['Hi there.', command('uname > made.txt; echo printed'), 'Made it.', command('echo bad > bad.txt'), 'Then not.', command('sleep 61; echo bad > bad.txt'), 'Only talk.']);
+      t.after(m.close);
+      const s = await server(t, undefined, { CODESEC_CLAUDE: claudeTest.program, CODESEC_TEST_CLAUDE: m.url }, { collab: { approve: false } });
+      claudeTest.signIn(s.data);
+      const until = async (what, why) => { for (let i = 0; i < 400; i++) { const v = what(); if (v) return v; await wait(50); } throw new Error(why); };
+      const { id } = await s.connect();
+      await s.r('ssh-open-folder', id, '/srv/app');
+      const share = await s.ask('collab-start', { readOnly: false });
+      const ws = new WebSocket(`ws://127.0.0.1:${share.port}/ws?token=${share.token}`), got = [];
+      ws.onmessage = (e) => got.push(JSON.parse(e.data)); t.after(() => ws.close());
+      const hello = await until(() => got.find((x) => x.type === 'hello'), 'no page');
+      assert.deepEqual([hello.claude, hello.codex], [false, false], 'off until the host turns it on');
+      const send = (k, text) => ws.send(JSON.stringify({ type: 'claude-ask', id: k, text }));
+      const done = (k) => until(() => got.find((x) => x.type === 'claude' && x.id === k && x.done), `no answer ${k}`);
+      const asked = (nth) => until(() => s.events.filter((e) => e[0] === 'claude-guests-ask' && !e[1].gone)[nth - 1], `not asked ${nth}`).then((e) => e[1]);
+      const there = (f) => s.there('sh', '-c', `cat /srv/app/${f} 2>/dev/null || echo none`);
+      assert.equal((await s.ask('claude-guests', true)).ready, true);
+      await until(() => got.some((x) => x.type === 'claude-on' && x.on), 'the guests were not told');
+      assert.ok(!got.some((x) => x.type === 'codex-on' && x.on), 'only the one that was turned on');
+      send(1, 'hello'); assert.equal((await done(1)).text, 'Hi there.');
+      await s.ask('claude-guests-commands', true);
+      send(2, 'make it'); const first = await asked(1);
+      assert.deepEqual([first.command, first.folder, first.server], ['uname > made.txt; echo printed', '/srv/app', id]);
+      assert.equal(await there('made.txt'), 'none', 'not before the host has agreed');
+      await s.ask('claude-guests-answer', first.id, true);
+      assert.equal((await done(2)).text, 'Made it.');
+      assert.equal(await there('made.txt'), 'Linux');
+      assert.match(JSON.stringify(m.seen[2].messages), /exit code: 0[^]*printed/);
+      send(3, 'and this'); await s.ask('claude-guests-answer', (await asked(2)).id, false);
+      assert.equal((await done(3)).text, 'Then not.');
+      send(4, 'slow'); await s.ask('claude-guests-answer', (await asked(3)).id, true);
+      await until(() => got.some((x) => x.id === 4 && x.state === 'running'), 'it did not run'); await wait(300);
+      assert.match(await s.there('pgrep', '-f', 'sleep 61'), /\d/);
+      ws.send(JSON.stringify({ type: 'claude-stop' })); await done(4);
+      let left = true; for (let i = 0; i < 60 && left; i++) { await wait(100); left = (await s.there('sh', '-c', 'ps -C sleep -o stat=,args= || true')).split('\n').some((l) => /sleep 6[01]/.test(l) && !l.startsWith('Z')); }
+      assert.ok(!left, 'the command was not ended');
+      await s.ask('collab-set-readonly', true); await wait(200);
+      const before = m.seen.length;
+      send(5, 'hello'); assert.equal((await done(5)).text, 'Only talk.');
+      assert.deepEqual(m.seen[before].tools || [], [], 'who may only read has no commands');
+      assert.equal(await there('bad.txt'), 'none');
+      assert.equal(await s.there('sh', '-c', 'grep -rls sk-ant-api03 /srv/app /home/me /tmp 2>/dev/null | wc -l'), '0', 'nothing of the sign-in is over there');
+      await s.ask('claude-guests', false);
+      await until(() => got.filter((x) => x.type === 'claude-on').at(-1).on === false, 'it stayed on');
+      await s.ask('collab-stop');
     }),
     all.test('ports: a web server that is slow at first is opened here all the same', async (t) => {
       const s = await server(t);

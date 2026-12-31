@@ -28,13 +28,17 @@ contextBridge.exposeInMainWorld('codesec', {
   // Claude (Anthropic's Agent SDK working on the open project)
   claudeSend: call('claude-send'), claudeAnswer: call('claude-answer'), claudeStop: call('claude-stop'),
   claudeReset: call('claude-reset'), claudeForget: call('claude-forget'), claudeHasKey: call('claude-has-key'), claudeSetKey: call('claude-set-key'),
-  claudeGuiState: call('claude-gui-state'), onClaudeGui: on('claude-gui'), claudeTermAttach: call('claude-term-attach'), claudeCommands: call('claude-commands'), codexSkills: call('codex-skills'), codexGuests: call('codex-guests'), codexGuestsState: call('codex-guests-state'), codexGuestsCommands: call('codex-guests-commands'), codexGuestsAnswer: call('codex-guests-answer'), onCodexGuestsAsk: on('codex-guests-ask'), onCodexGuests: on('codex-guests'), onClaudeTermGui: on('claude-term-gui'), // the C# version's own screen
+  claudeGuiState: call('claude-gui-state'), onClaudeGui: on('claude-gui'), claudeTermAttach: call('claude-term-attach'), claudeCommands: call('claude-commands'), codexSkills: call('codex-skills'), codexGuests: call('codex-guests'), codexGuestsState: call('codex-guests-state'), codexGuestsCommands: call('codex-guests-commands'), codexGuestsAnswer: call('codex-guests-answer'), onCodexGuestsAsk: on('codex-guests-ask'), onCodexGuests: on('codex-guests'), claudeGuests: call('claude-guests'), claudeGuestsState: call('claude-guests-state'), claudeGuestsCommands: call('claude-guests-commands'), claudeGuestsAnswer: call('claude-guests-answer'), claudeGuestsLimit: call('claude-guests-limit'), onClaudeGuestsAsk: on('claude-guests-ask'), onClaudeGuests: on('claude-guests'),onClaudeTermGui: on('claude-term-gui'), // the C# version's own screen
   claudeTermStart: call('claude-term-start'), claudeTermWrite: call('claude-term-write'),
   claudeTermResize: call('claude-term-resize'), claudeTermStop: call('claude-term-stop'),
 
-  // Codex, and "Include in Context": only in the C# version
+  // Codex, opencode, Copilot, and "Include in Context": only in the C# version
   codexState: call('codex-state'), codexSignIn: call('codex-sign-in'), codexSend: call('codex-send'), codexAnswer: call('codex-answer'),
-  codexStop: call('codex-stop'), codexReset: call('codex-reset'), codexForget: call('codex-forget'), onCodexGui: on('codex-gui'), onContextInclude: on('context-include'),
+  codexStop: call('codex-stop'), codexReset: call('codex-reset'), codexForget: call('codex-forget'), onCodexGui: on('codex-gui'), onContextInclude: on('context-include'), claudeTermMode: call('claude-term-mode'),
+  opencodeState: call('opencode-state'), opencodeSignIn: call('opencode-sign-in'), opencodeSend: call('opencode-send'), opencodeAnswer: call('opencode-answer'), opencodeStop: call('opencode-stop'), opencodeReset: call('opencode-reset'), opencodeForget: call('opencode-forget'), opencodeCommands: call('opencode-commands'), onOpencodeGui: on('opencode-gui'),
+  opencodeGuests: call('opencode-guests'), opencodeGuestsState: call('opencode-guests-state'), opencodeGuestsCommands: call('opencode-guests-commands'), opencodeGuestsAnswer: call('opencode-guests-answer'), opencodeGuestsModel: call('opencode-guests-model'), onOpencodeGuestsAsk: on('opencode-guests-ask'), onOpencodeGuests: on('opencode-guests'),
+  copilotState: call('copilot-state'), copilotSignIn: call('copilot-sign-in'), copilotSend: call('copilot-send'), copilotAnswer: call('copilot-answer'), copilotStop: call('copilot-stop'), copilotReset: call('copilot-reset'), copilotForget: call('copilot-forget'), copilotCommands: call('copilot-commands'), onCopilotGui: on('copilot-gui'),
+  copilotGuests: call('copilot-guests'), copilotGuestsState: call('copilot-guests-state'), copilotGuestsCommands: call('copilot-guests-commands'), copilotGuestsAnswer: call('copilot-guests-answer'), copilotGuestsModel: call('copilot-guests-model'), onCopilotGuestsAsk: on('copilot-guests-ask'), onCopilotGuests: on('copilot-guests'),
 
   // The account on VixCode
   vixcode: call('vixcode'), onVixcode: on('vixcode-event'),

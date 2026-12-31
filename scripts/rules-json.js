@@ -28,7 +28,10 @@ fs.writeFileSync(path.join(to, 'vix.json'), `${JSON.stringify({
 }, null, 1)}\n`);
 const web = require('../web').webInstructions(new Date(0)).replace('1970-01-01', '{today}');
 fs.writeFileSync(path.join(to, 'texts.json'), `${JSON.stringify({ techniques: require('../engine/knowledge').techniques(), actions: require('../engine/agent').actionInstructions(), web }, null, 1)}\n`);
-// log, codex and the colour of one's cursor: only the C# version has them
+// Some are only in the C# version. Those stay as they are.
 const { DEFAULTS } = require('../settings');
-fs.writeFileSync(path.join(to, 'settings.json'), `${JSON.stringify({ ...DEFAULTS, collab: { ...DEFAULTS.collab, colour: '' }, log: { verbose: false }, codex: { enable: false, model: '' } }, null, 1)}\n`);
+const now = JSON.parse(fs.readFileSync(path.join(to, 'settings.json'), 'utf8'));
+const own = (all, known) => Object.fromEntries(Object.entries(all).map(([k, v]) => (!(k in known) ? [k, v] : v && typeof v === 'object' && !Array.isArray(v) ? [k, own(v, known[k])] : null)).filter((e) => e && !(e[1] && typeof e[1] === 'object' && !Array.isArray(e[1]) && !Object.keys(e[1]).length)));
+const merge = (a, b) => { const r = { ...a }; for (const [k, v] of Object.entries(b)) r[k] = k in r && r[k] && typeof r[k] === 'object' && !Array.isArray(r[k]) ? merge(r[k], v) : v; return r; };
+fs.writeFileSync(path.join(to, 'settings.json'), `${JSON.stringify(merge(DEFAULTS, own(now, DEFAULTS)), null, 1)}\n`);
 console.log(`${rules.length} rules, ${rules.reduce((n, r) => n + 1 + r.more.length, 0)} pairs of examples`);

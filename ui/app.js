@@ -1317,7 +1317,7 @@ function drawCloud(status) {
     roLabel.prepend(roInput);
     body.append(el('p', 'empty', hasInfo ? 'Not sharing yet.' : 'Open a folder (not a single file) first.'), roLabel);
     body.append(cloudField('cloud-port', 'local port', settings && settings.collab.port ? settings.collab.port : '', 'any free port'));
-    body.append(colourBox(), approveBox(), vixGuestsBox(), codexGuestsBox(), discordBox());
+    body.append(colourBox(), approveBox(), vixGuestsBox(), ...Object.keys(GUEST_AIS).map(guestAiBox), discordBox());
     $('cloud-ngrok').hidden = $('cloud-domain').hidden = true;
     return;
   }
@@ -1342,7 +1342,7 @@ function drawCloud(status) {
   const people = el('div'); people.id = 'cloud-guests';
   const secret = status.secrets || [];
   body.append(el('p', 'tokens', secret.length ? `Kept secret, guests only see the name: ${secret.slice(0, 12).join(', ')}${secret.length > 12 ? ` and ${secret.length - 12} more` : ''}. Settings can add more.` : 'No secret files such as .env found. If you add one, guests only see its name.'));
-  body.append(roLabel2, colourBox(), approveBox(), vixGuestsBox(status), codexGuestsBox(status), discordBox(), people);
+  body.append(roLabel2, colourBox(), approveBox(), vixGuestsBox(status), ...Object.keys(GUEST_AIS).map(guestAiBox), discordBox(), people);
   showGuests({ readOnly: status.readOnly, list: status.guestList || [] });
   if (status.publicUrl) {
     body.append(linkRow('public (ngrok)', `${status.publicUrl}/?token=${status.token}`), tokenRow(status.publicUrl, status.token));
@@ -1436,63 +1436,104 @@ function routesBox() {
   return box;
 }
 
-/** For the Cloud tab: whether guests may talk to Codex. Only the C# version has it. */
-function codexGuestsBox(status) {
-  if (!settings || !settings.codex || settings.codex.guests === undefined) return '';
+const GUEST_AIS = {
+  codex: { name: 'Codex', to: 'OpenAI', about: ' let guests chat with Codex (sent to OpenAI, on your ChatGPT plan)', set: (on) => api.codexGuests(on), state: () => api.codexGuestsState(), commands: (on) => api.codexGuestsCommands(on), answer: (id, yes) => api.codexGuestsAnswer(id, yes) },
+  claude: { name: 'Claude Code', to: 'Anthropic', about: ' let guests chat with Claude Code (sent to Anthropic, billed to a Claude Console account)', set: (on) => api.claudeGuests(on), state: () => api.claudeGuestsState(), commands: (on) => api.claudeGuestsCommands(on), answer: (id, yes) => api.claudeGuestsAnswer(id, yes) },
+  opencode: { name: 'opencode', to: 'the company whose model answers', about: ' let guests chat with opencode (with a model that you name)', set: (on) => api.opencodeGuests(on), state: () => api.opencodeGuestsState(), commands: (on) => api.opencodeGuestsCommands(on), answer: (id, yes) => api.opencodeGuestsAnswer(id, yes), model: (...a) => api.opencodeGuestsModel(...a) },
+  copilot: { name: 'GitHub Copilot', to: 'the company whose model answers', about: ' let guests chat with GitHub Copilot (with a model that you name, not your GitHub plan)', set: (on) => api.copilotGuests(on), state: () => api.copilotGuestsState(), commands: (on) => api.copilotGuestsCommands(on), answer: (id, yes) => api.copilotGuestsAnswer(id, yes), model: (...a) => api.copilotGuestsModel(...a) },
+};
+/** For the Cloud tab: whether guests may talk to one of these. Only the C# version has it. */
+function guestAiBox(who) {
+  if (!settings || !settings[who] || settings[who].guests === undefined || (settings.chats && settings.chats[who === 'claude' ? 'claudeCode' : who] === false)) return '';
+  const ai = GUEST_AIS[who];
   const whole = el('div', 'ai-part');
-  const label = el('label', '', ' let guests chat with Codex (sent to OpenAI, on your ChatGPT plan)');
+  const label = el('label', '', ai.about);
   label.style.display = 'block';
-  const box = el('input'); box.type = 'checkbox'; box.id = 'cloud-codex'; box.checked = settings.codex.guests;
-  const note = el('p', 'tokens'); note.id = 'cloud-codex-note'; note.setAttribute('role', 'status');
-  if (status && status.codex === false) {
-    box.disabled = true; box.checked = false;
-    label.textContent = ' guests cannot chat with Codex, because this project is on a server';
-  } else if (box.checked) api.codexGuestsState().then(showCodexGuests, () => {});
+  const box = el('input'); box.type = 'checkbox'; box.id = `cloud-${who}`; box.checked = settings[who].guests;
+  const note = el('p', 'tokens'); note.id = `cloud-${who}-note`; note.setAttribute('role', 'status');
+  if (box.checked) ai.state().then((now) => showGuestAi(who, now), () => {});
   box.onchange = async () => {
     box.disabled = true;
-    try { const now = await api.codexGuests(box.checked); settings = await api.settingsGet(); showCodexGuests(now); }
+    try { const now = await ai.set(box.checked); settings = await api.settingsGet(); showGuestAi(who, now); }
     catch (err) { box.checked = false; note.textContent = message(err); }
     finally { box.disabled = false; }
   };
   label.prepend(box);
   whole.append(label, note);
-  if (settings.codex.guestCommands === undefined || box.disabled) return whole;
+  if (settings[who].guestLimit !== undefined) whole.append(guestLimitRow(who, box.checked, note));
+  if (settings[who].guestModel !== undefined) whole.append(guestModelRow(who, box.checked, note));
+  if (settings[who].guestCommands === undefined) return whole;
   const runs = el('label', '', ' let it ask me to run commands for guests who can edit (you see each one first)');
-  runs.style.display = 'block'; runs.style.marginLeft = '22px'; runs.id = 'cloud-codex-runs'; runs.hidden = !box.checked;
-  const run = el('input'); run.type = 'checkbox'; run.id = 'cloud-codex-commands'; run.checked = settings.codex.guestCommands;
+  runs.style.display = 'block'; runs.style.marginLeft = '22px'; runs.id = `cloud-${who}-runs`; runs.hidden = !box.checked;
+  const run = el('input'); run.type = 'checkbox'; run.id = `cloud-${who}-commands`; run.checked = settings[who].guestCommands;
   run.onchange = async () => {
     run.disabled = true;
-    try { run.checked = await api.codexGuestsCommands(run.checked); settings = await api.settingsGet(); }
+    try { run.checked = await ai.commands(run.checked); settings = await api.settingsGet(); }
     catch (err) { run.checked = !run.checked; note.textContent = message(err); } finally { run.disabled = false; }
   };
   runs.prepend(run);
   whole.append(runs);
   return whole;
 }
-function showCodexGuests({ on, ready, error }) {
-  if (!$('cloud-codex')) return;
-  $('cloud-codex').checked = on;
-  if ($('cloud-codex-runs')) $('cloud-codex-runs').hidden = !on;
-  const note = $('cloud-codex-note');
-  note.replaceChildren(!on ? '' : error || (ready ? 'Guests can chat with Codex.' : 'Finish signing in to Codex in your browser. Guests see it once you have. '));
-  if (!on || ready) return;
-  const again = el('button', '', 'sign in');
-  again.onclick = () => api.codexGuests(true).then(showCodexGuests, (err) => { note.textContent = message(err); });
-  note.append(again);
+/** Which model answers guests, where it is, and the key for it. */
+function guestModelRow(who, on, note) {
+  const row = el('form', 'link-row'); row.id = `cloud-${who}-model-row`; row.style.marginLeft = '22px'; row.style.display = on ? '' : 'none';
+  const field = (name, label, placeholder, value, type = 'text') => { const i = el('input'); i.type = type; i.id = `cloud-${who}-${name}`; i.value = value; i.placeholder = placeholder; i.spellcheck = false; i.autocomplete = 'off'; i.setAttribute('aria-label', label); return i; };
+  const address = field('address', 'Address of the model for guests', who === 'copilot' ? 'http://localhost:11434/v1' : "address (empty = opencode's own list)", settings[who].guestAddress);
+  address.title = 'Any address that speaks as the OpenAI API does. That of Ollama on this computer is http://localhost:11434/v1';
+  const model = field('model', 'Model for guests', who === 'copilot' ? 'model, such as qwen3-coder' : 'model (empty = a free one)', settings[who].guestModel);
+  const key = field('key', 'API key for that address', 'API key, if it needs one', '', 'password');
+  const use = el('button', '', 'use'); use.type = 'submit';
+  row.onsubmit = async (e) => {
+    e.preventDefault();
+    use.disabled = true; note.textContent = 'one moment…';
+    try { const now = await GUEST_AIS[who].model(address.value, model.value, ...(key.value ? [key.value] : [])); key.value = ''; settings = await api.settingsGet(); showGuestAi(who, now); }
+    catch (err) { note.textContent = message(err); } finally { use.disabled = false; }
+  };
+  row.append(address, model, key, use);
+  return row;
 }
-if (api.onCodexGuests) api.onCodexGuests(showCodexGuests);
-/** Codex wants to run something for a guest: asks over any tab. Nothing runs without a click here. */
-function showRunAsk({ id, name, command, folder, gone }) {
+/** What it may cost for guests in a month. */
+function guestLimitRow(who, on, note) {
+  const row = el('div', 'link-row'); row.id = `cloud-${who}-limit-row`; row.style.marginLeft = '22px'; row.style.display = on ? '' : 'none';
+  const input = el('input'); input.type = 'number'; input.min = 1; input.max = 1000; input.id = `cloud-${who}-limit`; input.value = settings[who].guestLimit; input.style.width = '80px';
+  const label = el('label', '', 'stop at about this many dollars a month'); label.htmlFor = input.id;
+  const spent = el('span', 'tokens'); spent.id = `cloud-${who}-spent`;
+  input.onchange = async () => {
+    try { input.value = await api.claudeGuestsLimit(Number(input.value)); settings = await api.settingsGet(); note.textContent = ''; showGuestAi(who, await GUEST_AIS[who].state()); }
+    catch (err) { input.value = settings[who].guestLimit; note.textContent = message(err); }
+  };
+  row.append(label, input, spent);
+  return row;
+}
+function showGuestAi(who, { on, ready, error, spent }) {
+  if (!$(`cloud-${who}`)) return;
+  const { name, set } = GUEST_AIS[who];
+  $(`cloud-${who}`).checked = on;
+  if ($(`cloud-${who}-runs`)) $(`cloud-${who}-runs`).hidden = !on;
+  if ($(`cloud-${who}-limit-row`)) { $(`cloud-${who}-limit-row`).style.display = on ? '' : 'none'; $(`cloud-${who}-spent`).textContent = `about $${(spent || 0).toFixed(2)} used this month`; }
+  if ($(`cloud-${who}-model-row`)) $(`cloud-${who}-model-row`).style.display = on ? '' : 'none';
+  const note = $(`cloud-${who}-note`);
+  note.replaceChildren(!on ? '' : error || (ready ? `Guests can chat with ${name}.` : `Finish signing in to ${name} in your browser. Guests see it once you have. `));
+  if (!on || ready || GUEST_AIS[who].model) return;
+  const again = el('button', '', 'sign in');
+  again.onclick = () => set(true).then((now) => showGuestAi(who, now), (err) => { note.textContent = message(err); });
+  note.append(' ', again);
+}
+for (const who of Object.keys(GUEST_AIS)) { const heard = api[`on${who[0].toUpperCase()}${who.slice(1)}Guests`]; if (heard) heard((now) => showGuestAi(who, now)); }
+/** An assistant wants to run something for a guest: asks over any tab. Nothing runs without a click here. */
+function showRunAsk({ id, name, command, folder, server, gone }, who = 'codex') {
+  const ai = GUEST_AIS[who];
   const old = document.getElementById(`run-ask-${id}`);
   if (old) old.remove();
   if (gone) return;
-  const card = el('div', 'join-ask run-ask'); card.id = `run-ask-${id}`; card.setAttribute('role', 'alertdialog'); card.setAttribute('aria-label', 'Codex wants to run a command');
-  const button = (label, yes) => { const b = el('button', '', label); b.onclick = () => { card.remove(); api.codexGuestsAnswer(id, yes); }; return b; };
+  const card = el('div', 'join-ask run-ask'); card.id = `run-ask-${id}`; card.setAttribute('role', 'alertdialog'); card.setAttribute('aria-label', `${ai.name} wants to run a command`);
+  const button = (label, yes) => { const b = el('button', '', label); b.onclick = () => { card.remove(); ai.answer(id, yes); }; return b; };
   const pre = el('pre', '', command); pre.tabIndex = 0;
-  card.append(el('p', '', `For the guest "${name}", Codex wants to run this on your computer:`), pre, el('p', 'tokens', `In ${folder}. What it prints goes to the guest and to OpenAI.`), button('run it', true), button("don't run", false));
+  card.append(el('p', '', `For the guest "${name}", ${ai.name} wants to run this on ${server ? `the server ${server}` : 'your computer'}:`), pre, el('p', 'tokens', `In ${folder}. What it prints goes to the guest and to ${ai.to}.`), button('run it', true), button("don't run", false));
   $('join-asks').append(card);
 }
-if (api.onCodexGuestsAsk) api.onCodexGuestsAsk(showRunAsk);
+for (const who of Object.keys(GUEST_AIS)) { const heard = api[`on${who[0].toUpperCase()}${who.slice(1)}GuestsAsk`]; if (heard) heard((ask) => showRunAsk(ask, who)); }
 
 /** Tells the others which colour this person's cursor has. Only the C# version has the setting. */
 function tellColour() { if (liveOn && settings && settings.collab.colour !== undefined) api.collabLiveSend({ type: 'colour', colour: settings.collab.colour || null }); }
@@ -2325,6 +2366,21 @@ const SCHEMA = [
   { title: 'VixCode (online)', ai: true, fields: [
     { key: 'vixcode.clientId', label: 'app ID', type: 'text', hint: 'only for your own copy of CodeSec: its client ID on vixcode.demoness.site, which starts with app_. Empty = the built-in one' },
   ] },
+  { title: 'Chats', ai: true, only: 'chats', fields: [ // only the C# version has it
+    { key: 'chats.claude', label: 'Claude', type: 'bool', hint: 'each one you uncheck is gone from the chat screen, and is stopped and blocked, also for guests of a shared project. Its conversations are kept' },
+    { key: 'chats.claudeCode', label: 'Claude Code', type: 'bool' },
+    { key: 'chats.codex', label: 'Codex', type: 'bool' },
+    { key: 'chats.opencode', label: 'opencode', type: 'bool' },
+    { key: 'chats.copilot', label: 'GitHub Copilot', type: 'bool' },
+    { key: 'chats.local', label: 'Local model', type: 'bool' },
+    { key: 'chats.generate', label: 'Generate', type: 'bool' },
+  ] },
+  { title: 'Working without asking', ai: true, only: 'chats', fields: [
+    { key: 'claude.auto', label: 'Claude and Claude Code', type: 'bool', hint: 'allows the mode "auto", which you choose below the message: it then changes files and runs commands in the project by itself. Without this you are asked once more when you choose it' },
+    { key: 'codex.auto', label: 'Codex', type: 'bool' },
+    { key: 'opencode.auto', label: 'opencode', type: 'bool' },
+    { key: 'copilot.auto', label: 'GitHub Copilot', type: 'bool' },
+  ] },
   { title: 'Claude (online)', ai: true, fields: [
     { key: 'claude.enable', label: 'enable', type: 'bool', hint: 'sends your messages and the files Claude reads to Anthropic' },
     { key: 'claude.model', label: 'model', type: 'text', hint: 'empty = default; otherwise e.g. opus, sonnet, haiku or a full model name' },
@@ -2335,6 +2391,14 @@ const SCHEMA = [
   { title: 'Codex (online)', ai: true, only: 'codex', fields: [ // only the C# version has it
     { key: 'codex.enable', label: 'enable', type: 'bool', hint: 'sends your messages and the files Codex reads to OpenAI' },
     { key: 'codex.model', label: 'model', type: 'text', hint: 'empty = default; the Codex tab of the chat lists the others' },
+  ] },
+  { title: 'opencode (online)', ai: true, only: 'opencode', fields: [
+    { key: 'opencode.enable', label: 'enable', type: 'bool', hint: 'sends your messages and the files opencode reads to the company whose model you choose' },
+    { key: 'opencode.model', label: 'model', type: 'text', hint: 'empty = default; the opencode tab of the chat lists the others' },
+  ] },
+  { title: 'GitHub Copilot (online)', ai: true, only: 'copilot', fields: [
+    { key: 'copilot.enable', label: 'enable', type: 'bool', hint: 'sends your messages and the files Copilot reads to GitHub' },
+    { key: 'copilot.model', label: 'model', type: 'text', hint: 'empty = default; the Copilot tab of the chat lists the others' },
   ] },
   { title: 'Build & test', fields: [
     { key: 'build.command', label: 'build command', type: 'text', hint: 'empty = auto-detect (npm run build, go build, cargo build, make, ...). Used by "compile project" in the Problems tab, the AI\'s "build the project" action and MCP\'s build_project tool.' },

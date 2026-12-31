@@ -58,7 +58,7 @@ public sealed partial class Backend
         }, ClaudeProgram);
         claudeTerminal = new(d => window.Send("claude-term-data", d), code => window.Send("claude-term-exit", code));
 
-        Ai("claude-send", async a => await SendToClaude(S(a[0]!["text"]), (string?)a[0]!["mode"], (bool?)a[0]!["live"] ?? false, Attachment.Many(a[0]!["files"])));
+        Ai("claude", "claude-send", async a => await SendToClaude(S(a[0]!["text"]), (string?)a[0]!["mode"], (bool?)a[0]!["live"] ?? false, Attachment.Many(a[0]!["files"])));
         Do("claude-answer", a => claude.Answer((int)a[0]!, a.ElementAtOrDefault(1)));
         Do("claude-stop", _ => claude.Stop());
         Do("claude-reset", _ => { claude.Reset(); if (claudeProject is { } p) conversations.Update(p, k => k with { Panel = null, Log = [] }); ShowCosts(); });
@@ -75,7 +75,17 @@ public sealed partial class Backend
         // never sees those credentials. Keep it that way. Anthropic's terms allow running it inside another product only if it is
         // unmodified and none of its sign-in methods are removed or restricted, so give it nothing that changes signing in:
         // https://code.claude.com/docs/en/legal-and-compliance
-        Ai("claude-term-start", async a => { await StartClaudeTerminal((int?)a[0]!["cols"], (int?)a[0]!["rows"]); return null; });
+        // How much it may do by itself, in Claude Code's own terms; "" as it is set there. It starts again with it, and goes on with the conversation.
+        Ai("claudeCode", "claude-term-mode", async a =>
+        {
+            var mode = S(a[0]);
+            if (mode is not ("" or "acceptEdits" or "auto")) throw new CodeSecException("There is no such mode.");
+            if (mode == "auto" && !AutoAllowed("claude", "Claude Code", "Claude Code itself checks each step in this mode, and still asks about what looks dangerous. It may not be there for each plan and model; then Claude Code says so, and asks as usual.")) return settings.Text("claude", "codeMode");
+            settings.Set("claude", "codeMode", mode);
+            await Task.CompletedTask;
+            return mode;
+        });
+        Ai("claudeCode", "claude-term-start", async a => { await StartClaudeTerminal((int?)a[0]!["cols"], (int?)a[0]!["rows"]); return null; });
         // true when the user typed /forget, after which the terminal has to be started again.
         On("claude-term-write", async a =>
         {
@@ -119,6 +129,7 @@ public sealed partial class Backend
             if (!window.Ask($"Run Claude on {on.Id}?", "Claude works directly on the server, with the Claude Code program installed there.\n\nYour Anthropic API key is passed to it for each message. It is not saved there, but an administrator of that server could read it while Claude runs.", "Run there")) return new { cancelled = true };
             claudeAllowed.Add(on);
         }
+        if (mode == "auto" && !AutoAllowed("claude", "Claude", $"Claude Code, which this uses, checks each step and still asks about what looks dangerous. {Unlimited}")) return new { cancelled = true };
         claudeEvents = live ? "claude-gui" : "claude-event";
         if (conversations.Get(project).Panel is { } panel && !await claudeSessions.Exists(panel)) // Claude Code deletes old ones by itself
         {
@@ -133,7 +144,7 @@ public sealed partial class Backend
                 on is null ? null : args => on.StartClaude(key != "" ? key : Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"), args), live, attached);
             return new { stopped, costUsd };
         }
-        finally { if (mode == "ask" && remote == on && (on is not null || open?.Root == root)) Rescan(); } // whatever it changed, even in a turn that failed or was stopped
+        finally { if (mode is "ask" or "auto" && remote == on && (on is not null || open?.Root == root)) Rescan(); } // whatever it changed, even in a turn that failed or was stopped
     }
 
     private async Task StartClaudeTerminal(int? cols, int? rows)
@@ -151,7 +162,7 @@ public sealed partial class Backend
         conversations.Update(project, k => k with { Terminal = id });
         window.Send("claude-term-gui", new { type = "start", clean = on is null });
         if (on is null) Follow(root, id);
-        string[] how = [goOn ? "--resume" : "--session-id", id];
+        string[] how = [goOn ? "--resume" : "--session-id", id, .. settings.Text("claude", "codeMode") is ("acceptEdits" or "auto") and var by && (by != "auto" || settings.On("claude", "auto")) ? ["--permission-mode", by] : Array.Empty<string>()];
         if (on is not null)
         {
             IRemoteShell? mine = null;

@@ -170,8 +170,8 @@ public sealed class Claude(Func<Task<object>> scan, Action<JsonObject> onEvent, 
         try
         {
             string[] args = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json", .. more ? ["--include-partial-messages"] : Array.Empty<string>(), .. string.IsNullOrEmpty(model) ? Array.Empty<string>() : [$"--model={model}"],
-                "--permission-prompt-tool=stdio", $"--allowedTools={ScanTool}", .. mode == "ask" ? Array.Empty<string>() : ["--tools=Read,Glob,Grep,AskUserQuestion"], // anything unrecognised gets the safer mode
-                "--setting-sources=", "--strict-mcp-config", "--permission-mode=default", .. session is null ? Array.Empty<string>() : [$"--resume={session}"]];
+                "--permission-prompt-tool=stdio", $"--allowedTools={ScanTool}", .. mode is "ask" or "auto" ? Array.Empty<string>() : ["--tools=Read,Glob,Grep,AskUserQuestion"], // anything unrecognised gets the safer mode
+                "--setting-sources=", "--strict-mcp-config", mode == "auto" ? "--permission-mode=auto" : "--permission-mode=default", .. session is null ? Array.Empty<string>() : [$"--resume={session}"]];
             child = elsewhere is null ? Local(root, args, apiKey) : await elsewhere(args);
             var content = attached ?? [];
             if (content.Count == 0 || text.Trim() != "") content.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = text });

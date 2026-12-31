@@ -29,7 +29,7 @@ public sealed partial class Backend
 
     /// <summary>For everything that uses AI: refuses while the user has it all turned off.</summary>
     private void Ai(string name, Func<JsonArray, Task<object?>> what) => handlers.Add(name, a => settings.NoAi ? throw new CodeSecException("AI is turned off in Settings.") : what(a));
-    private void Asks(string name, Func<JsonArray, Task<object?>> what) => Ai(name, async a =>
+    private void Asks(string name, Func<JsonArray, Task<object?>> what) => Ai(name == "chat" ? "local" : "generate", name, async a =>
     {
         ghosting?.Cancel();
         Interlocked.Increment(ref answering);
@@ -265,7 +265,8 @@ public sealed partial class Backend
         claude.Stop();
         StopClaudeTerminal();
         codex.Dispose(); // it starts again when it is needed
-        guestCodex.Rest();
+        foreach (var c in acps.Values) { c.Acp.Dispose(); c.SigningIn?.Kill(); }
+        RestGuestAis();
         mcp?.Dispose();
         mcp = null;
     }

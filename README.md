@@ -13,10 +13,16 @@ CodeSec finds vulnerable code in a project, explains the risk and offers fixes. 
 - **Claude (optional)**: Claude Code in a terminal, or a panel that uses your own API key.
 - **Usage meters** (C# version): the Claude Code and Codex chats show how much of your plan's limits is used and when they reset, and the Claude chat what your API key costs, estimated. The numbers come from the programs themselves.
 - **Slash commands** (C# version): a / lists what each chat can do. For Claude Code these are its own commands, with yours and your skills; for Codex also its skills.
-- **Claude Code and Codex on a server** (C# version): for a project opened over SSH, both run there, with the sign-in they have there.
+- **opencode and GitHub Copilot** (C# version): each has its own tab in the chat, with your own sign-in there. opencode also works with free models and with models on your computer. A project's own settings, plugins and hooks for them are not used.
+- **Auto mode** (C# version): below the message, choose how much an assistant does by itself: "ask first", "auto" or "read only". CodeSec asks you once before the first time. In Settings, "Working without asking" turns it off again.
+- **Only the chats you want** (C# version): Settings, "Chats" turns off single ones: Claude, Claude Code, Codex, opencode, Copilot, the local model, or Generate.
+- **Assistants on a server** (C# version): for a project opened over SSH, Claude Code, Codex, opencode and Copilot run there, with the sign-in they have there.
 - **Ports of a server** (C# version): when you start a web server in a project opened over SSH or in a container, it can be opened at `localhost` here. The Cloud tab lists the ports, and has the switch to turn this off.
 - **Your own domain** (C# version): the Cloudflare tunnel can lead more addresses to other things that run here. When sharing stops, the tunnel and its DNS records are deleted from your account.
 - **Codex for guests** (C# version): off until you turn it on in the Cloud tab. Guests chat with it in their browser, on your ChatGPT plan. It has its own sign-in and no access to your files. If you also turn on commands, it can ask to run one in the project; you see each command first, and it only runs if you click "run it".
+- **Claude Code for guests** (C# version): the same with Claude Code, in the Cloud tab, also off at first. It needs a Claude Console account, which is billed by use: your Claude plan is not used, as Anthropic does not allow that for other people. CodeSec stops at a monthly limit that you set ($5 at first), by Claude Code's own estimate, so set a limit in the Console too.
+- **opencode and Copilot for guests** (C# version): off until you turn them on in the Cloud tab, where you name the model that answers: an address such as that of Ollama on your computer, or for opencode a free model of its list. Your own sign-ins are not used, as GitHub allows only one person to use a login. Commands work as with Codex.
+- **Guests' assistants on a server** (C# version): they also work for a project that you share from a server. They run on your computer, so no sign-in goes to the server; commands that you allow run there.
 - **VixCode account (optional)**: upload a project, without the files you exclude, and download it on another computer.
 
 All AI is off until you turn it on in the settings.

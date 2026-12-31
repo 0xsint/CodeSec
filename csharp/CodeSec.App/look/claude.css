@@ -113,6 +113,7 @@
 .cg .cg-command { font-family: var(--mono); font-size: 12.5px; }
 .cg-output { margin: 4px 0 10px; color: var(--muted); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cg-menu > .cg-ask { border: 0; }
+.cg-screen-text { max-height: 46vh; margin: 8px 0 0; padding: 8px 10px; overflow: auto; border-radius: 8px; background: var(--deep); font-size: 12px; white-space: pre; }
 .cg-options { display: grid; gap: 6px; margin: 10px 0; }
 .cg .cg-options button { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 8px 14px; border-radius: 12px; text-align: left; white-space: normal; }
 .cg-options .cg-now { border-color: var(--accent); }

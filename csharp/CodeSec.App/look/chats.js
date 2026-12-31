@@ -1,11 +1,13 @@
 'use strict';
-// One screen for all chats of the C# version: Claude, Claude Code, Codex, the model on this computer, and generating code. The page
+// One screen for all chats of the C# version: the assistants of several companies, the model on this computer, and generating code. The page
 // (ui/) and the first CodeSec have a screen for each; here the others are put into the chat screen, with a row of tabs.
 (() => {
   const KINDS = [
     ['claude', 'Claude', 'Anthropic, with an API key'],
     ['claude-code', 'Claude Code', 'Anthropic, with your Claude account or an API key'],
     ['codex', 'Codex', 'OpenAI, with your ChatGPT account or an API key'],
+    ['opencode', 'opencode', 'An open program for models of many companies, also free ones'],
+    ['copilot', 'Copilot', 'GitHub Copilot, with your GitHub account'],
     ['local', 'Local model', 'A model on this computer. Nothing is sent anywhere'],
     ['generate', 'Generate', 'New code or files, from a model on this computer'],
   ];
@@ -18,7 +20,7 @@
   local.append(...chat.childNodes);
   const tabs = el('div', 'bottom-tabs cg-kinds');
   tabs.setAttribute('role', 'tablist');
-  const parts = { local, claude: $('win-claude'), codex: CG.codex.view, generate: $('win-generate') };
+  const parts = { local, claude: $('win-claude'), ...Object.fromEntries(Object.entries(CG.assistants).map(([id, a]) => [id, a.view])), generate: $('win-generate') };
   chat.classList.add('cg');
   chat.append(tabs, ...Object.values(parts));
   for (const p of Object.values(parts)) p.classList.add('kind');
@@ -29,16 +31,22 @@
   }
   labelTabs();
 
+  // Those that the user turned off in Settings are not shown.
+  const has = (id) => !(settings && settings.chats) || settings.chats[id === 'claude-code' ? 'claudeCode' : id] !== false;
+  const none = el('p', 'empty', 'All chats are turned off. Turn one on in Settings, under "Chats".');
+  none.hidden = true;
+  chat.append(none);
   let kind = 'claude';
   try { const last = localStorage.getItem('chat-kind'); if (KINDS.some(([k]) => k === last)) kind = last; } catch { /* the first */ }
   const entered = enteredWindow;
   /** Fills the part that is shown, as its own screen would have been. */
-  const enter = () => { if (kind === 'codex') CG.codex.enter(); else entered({ local: 'chat', generate: 'generate' }[kind] || 'claude'); };
+  const enter = () => { if (!has(kind)) return; if (CG.assistants[kind]) CG.assistants[kind].enter(); else entered({ local: 'chat', generate: 'generate' }[kind] || 'claude'); };
   function choose(next) {
-    kind = next;
-    try { localStorage.setItem('chat-kind', kind); } catch { /* not remembered */ }
-    for (const b of tabs.children) { const on = b.dataset.kind === kind; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
-    for (const [name, p] of Object.entries(parts)) p.hidden = name !== (kind === 'claude-code' ? 'claude' : kind);
+    kind = has(next) ? next : (KINDS.find(([k]) => has(k)) || [next])[0];
+    if (kind === next) try { localStorage.setItem('chat-kind', kind); } catch { /* not remembered */ }
+    none.hidden = has(kind);
+    for (const b of tabs.children) { b.hidden = !has(b.dataset.kind); const on = b.dataset.kind === kind; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
+    for (const [name, p] of Object.entries(parts)) p.hidden = !has(kind) || name !== (kind === 'claude-code' ? 'claude' : kind);
     if (parts.claude.hidden === false) showClaudeView(kind === 'claude-code' ? 'terminal' : 'panel');
   }
   for (const [id, label, title] of KINDS) {
@@ -52,15 +60,23 @@
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
-    const all = [...tabs.children];
+    const all = [...tabs.children].filter((b) => !b.hidden);
     const next = all[(all.indexOf(document.activeElement) + step + all.length) % all.length];
     next.click(); next.focus();
   };
   choose(kind);
+  // Each change of the settings ends here.
+  const applied = applyNoAi;
+  applyNoAi = () => { // eslint-disable-line no-global-assign
+    applied();
+    const before = kind;
+    choose(kind);
+    if (kind !== before && !chat.hidden && !settings.noAi) enter();
+  };
 
   // The rest of the page still names the screens there were.
   const show = showWindow;
-  const NAMED = { chat: () => 'local', generate: () => 'generate', codex: () => 'codex', 'claude-code': () => 'claude-code', claude: () => (claudeView === 'terminal' ? 'claude-code' : 'claude') };
+  const NAMED = { chat: () => 'local', generate: () => 'generate', codex: () => 'codex', opencode: () => 'opencode', copilot: () => 'copilot', 'claude-code': () => 'claude-code', claude: () => (claudeView === 'terminal' ? 'claude-code' : 'claude') };
   showWindow = (name) => { // eslint-disable-line no-global-assign
     if (!Object.hasOwn(NAMED, name)) { show(name); return; }
     if (!(settings && settings.noAi)) choose(NAMED[name]());
@@ -148,6 +164,7 @@
     if (settings.noAi) return;
     const toVix = last === 'vix' && vixSeen();
     if (!toVix) show('chat');
+    if (!toVix && !has(kind)) return;
     const { names, attached } = CG.contexts[toVix ? 'vix' : kind];
     const lines = selection && (selection.from === selection.to ? `line ${selection.from}` : `lines ${selection.from}-${selection.to}`);
     if (selection) { await attached.addText(`${basename(selection.file)} ${lines}`, `${selection.file}, ${lines}:\n${selection.text}`); return; }

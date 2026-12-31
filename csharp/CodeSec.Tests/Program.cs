@@ -16,6 +16,7 @@ Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 if (Environment.GetEnvironmentVariable("CODESEC_TEST_CLOUDFLARE") is { Length: > 0 } cf) DomainTunnel.UseForTests(cf);
 if (Environment.GetEnvironmentVariable("CODESEC_TEST_CODEX") is { Length: > 0 } settle) GuestCodex.UseForTests(settle);
+if (Environment.GetEnvironmentVariable("CODESEC_TEST_CLAUDE") is { Length: > 0 } anthropic) GuestClaude.UseForTests(anthropic);
 if (Environment.GetEnvironmentVariable("CODESEC_TEST_HF") is { Length: > 0 } hf) { HuggingFace.Site = hf; Datasets.UseForTests(hf); }
 
 if (args is ["vix", var root, ..])

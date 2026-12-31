@@ -26,7 +26,7 @@ public sealed class RemoteProject(string id, string root, string bin, Func<Place
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
     // What the agent may tell the window. The server is not trusted with anything else.
     private static readonly HashSet<string> Events = ["scanning", "scanned", "checked", "problem", "run-line", "run-exit", "debug-paused", "debug-console", "debug-exited",
-        "terminal-data", "terminal-state", "fuzz-line", "git-line", "git-ignore-changed", "path-renamed", "path-deleted", "collab-live", "collab-guests"];
+        "terminal-data", "terminal-state", "fuzz-line", "git-line", "git-ignore-changed", "path-renamed", "path-deleted", "collab-live", "collab-guests", "ai-far"];
 
     private readonly Dictionary<int, TaskCompletionSource<JsonNode?>> waiting = [];
     private readonly SemaphoreSlim starting = new(1);
@@ -237,6 +237,25 @@ public sealed class RemoteProject(string id, string root, string bin, Func<Place
     public async Task<bool> HasCodex() => await Where("codex") is not null;
     /// <summary>Codex's app-server there, with the sign-in that Codex has there. Null if it is not installed.</summary>
     public async Task<RemoteProcess?> StartCodex() => await Where("codex") is { } folder ? await connection().Start(Place.Login($"{With(folder)}cd; exec codex app-server")) : null;
+
+    public async Task<bool> Has(string program) => await Where(program) is not null;
+    /// <summary>opencode or Copilot there, with the sign-in that it has there, and the folder it starts in. Null if it is not installed.</summary>
+    public async Task<(RemoteProcess, string)?> StartAcp(AcpProgram program)
+    {
+        if (await Where(program.Id) is not { } folder) return null;
+        var at = Root;
+        if (program.Apart)
+        {
+            // An empty folder, see AcpProgram.Args. What a command left in it is kept beside it.
+            var r = await connection().Exec(Place.Login("umask 077; d=\"$HOME/.codesec/empty\"; mkdir -p \"$d\" && { [ -z \"$(ls -A \"$d\")\" ] || { mv \"$d\" \"$d.$(date +%s)\" && mkdir \"$d\"; }; } && printf '\\n%s\\n' \"$d\""));
+            at = r.Stdout.TrimEnd().Split('\n')[^1].Trim();
+            if (r.Code != 0 || !at.StartsWith('/')) throw new CodeSecException($"There is no empty folder on {id} to start {program.Name} in. Look at ~/.codesec/empty there.");
+        }
+        var settings = string.Concat(program.Environment.Select(e => e.Value is null ? $"unset {e.Key}; " : $"export {e.Key}={Place.Quote(e.Value)}; "));
+        return (await connection().Start(Place.Login($"{With(folder)}{settings}cd {Place.Quote(at)} && exec {program.Id} {string.Join(' ', program.Args(Root).Select(Place.Quote))}")), at);
+    }
+    /// <summary>Signs Copilot in there. It says a page and a code to enter on it.</summary>
+    public async Task<RemoteProcess?> SignInCopilot() => await Where("copilot") is { } folder ? await connection().Start(Place.Login($"{With(folder)}cd; exec copilot login --device-code")) : null;
 
     private string Claude(params string[] args) => $"{Place.Quote(bin)} claude {string.Join(' ', args.Prepend(Root).Select(Place.Quote))}";
 
