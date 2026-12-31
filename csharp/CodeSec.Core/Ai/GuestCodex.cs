@@ -137,7 +137,8 @@ public sealed class GuestCodex(string folder, Func<string, RemoteProcess?> start
             if (Interlocked.Increment(ref now.Commands) > MaxCommands) said.Text = "That is enough commands for one answer. Say what you have found.";
             else if (!now.Refused && !now.Done.Task.IsCompleted) { said = await run(command); if (!said.Ran) now.Refused = true; }
         }
-        catch (Exception e) when (e is OperationCanceledException or CodeSecException or IOException or InvalidOperationException) { said = (false, "It could not be run."); }
+        catch (OperationCanceledException) { await Task.Delay(1500); said = (false, "It was stopped."); } // it is told so before that, and does not ask the model once more
+        catch (Exception e) when (e is CodeSecException or IOException or InvalidOperationException) { said = (false, "It could not be run."); }
         l.Reply(id, new JsonObject { ["success"] = said.Ran, ["contentItems"] = new JsonArray(new JsonObject { ["type"] = "inputText", ["text"] = said.Text }) });
     }
 

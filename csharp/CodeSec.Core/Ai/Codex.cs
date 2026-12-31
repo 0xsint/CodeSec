@@ -31,6 +31,7 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
 
     private readonly SemaphoreSlim connecting = new(1, 1);
     private readonly ConcurrentDictionary<int, (string Request, Action<JsonNode?> With)> pending = new();
+    private bool byItself; // the mode "auto"
     private readonly ConcurrentDictionary<string, List<JsonObject>> changes = new(); // of edits, by the call's id
     private Line? line;
     private string? thread, loaded, working; // the conversation, the one that the program has open, and the one with a turn that runs
@@ -78,7 +79,7 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
             () => { try { p.Kill(true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { /* it had ended */ } });
     }
 
-    private sealed class Refused(string message) : CodeSecException(message);
+    internal sealed class Refused(string message) : CodeSecException(message);
 
     /// <summary>The running program: questions with their answers, both ways.</summary>
     internal sealed class Line
@@ -89,12 +90,16 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
         private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonNode?>> waiting = new();
         private readonly StringBuilder complaints = new();
         private int count;
+        private readonly string name;
+        private readonly bool versioned;
         public bool Ended { get; private set; }
 
-        public Line(RemoteProcess started, Action<Line, JsonObject> took, Action<Line, string> ended)
+        /// <param name="name">The program, for people.</param>
+        /// <param name="versioned">Whether each message names JSON-RPC, which Codex leaves out.</param>
+        public Line(RemoteProcess started, Action<Line, JsonObject> took, Action<Line, string> ended, string name = "Codex", bool versioned = false)
         {
             var utf8 = new UTF8Encoding(false);
-            process = started;
+            (process, this.name, this.versioned) = (started, name, versioned);
             input = new(process.In, utf8);
             var (output, errors) = (new StreamReader(process.Out, utf8), new StreamReader(process.Err, utf8));
             _ = Task.Run(async () =>
@@ -122,7 +127,7 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
                 await Task.Delay(100); // what it complained about may still be on its way
                 string why;
                 lock (complaints) why = complaints.ToString().Trim();
-                why = $"Codex ended unexpectedly.{(why == "" ? "" : $" {why.Last(600)}")}";
+                why = $"{name} ended unexpectedly.{(why == "" ? "" : $" {why.Last(600)}")}";
                 foreach (var w in waiting.Values) w.TrySetException(new CodeSecException(why));
                 ended(this, why);
             });
@@ -134,6 +139,7 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
         }
         private void Write(JsonObject m)
         {
+            if (versioned) m["jsonrpc"] = "2.0";
             lock (gate)
             {
                 try { input.Write(m.ToJsonString(Report.Line) + "\n"); input.Flush(); }
@@ -144,13 +150,14 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
         {
             var id = Interlocked.Increment(ref count);
             var answer = waiting[id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (Ended) throw new CodeSecException("Codex has ended. Try again.");
+            if (Ended) throw new CodeSecException($"{name} has ended. Try again.");
             Write(new() { ["id"] = id, ["method"] = method, ["params"] = about });
             try { return await answer.Task.WaitAsync(TimeSpan.FromSeconds(seconds)); }
-            catch (TimeoutException) { throw new CodeSecException($"Codex did not answer in time ({method})."); }
+            catch (TimeoutException) { throw new CodeSecException($"{name} did not answer in time ({method})."); }
             finally { waiting.TryRemove(id, out _); }
         }
         public void Tell(string method) => Write(new() { ["method"] = method });
+        public void Tell(string method, JsonObject about) => Write(new() { ["method"] = method, ["params"] = about });
         public void Reply(JsonNode id, JsonObject result) => Write(new() { ["id"] = id.DeepClone(), ["result"] = result });
         public void Reply(JsonNode id, JsonNode result) => Write(new() { ["id"] = id.DeepClone(), ["result"] = result });
         public void Refuse(JsonNode id, string why) => Write(new() { ["id"] = id.DeepClone(), ["error"] = new JsonObject { ["code"] = -32601, ["message"] = why } });
@@ -287,6 +294,7 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
         {
             root = folder;
             changes.Clear();
+            byItself = mode == "auto";
             var l = await Connect();
             var mine = thread;
             if (command == "compact" && mine is null) throw new CodeSecException("There is no conversation to sum up yet.");
@@ -310,8 +318,9 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
             if (text.Trim() != "") attached.Add((JsonNode)Said(text));
             var ask = new JsonObject
             {
-                ["threadId"] = mine, ["input"] = attached, ["approvalPolicy"] = mode == "ask" ? "untrusted" : "never", ["approvalsReviewer"] = "user", // anything unrecognised gets the safer mode
-                ["sandboxPolicy"] = new JsonObject { ["type"] = "readOnly", ["networkAccess"] = false },
+                ["threadId"] = mine, ["input"] = attached, ["approvalPolicy"] = mode switch { "ask" => "untrusted", "auto" => "on-request", _ => "never" }, ["approvalsReviewer"] = "user", // anything unrecognised gets the safer mode
+                // In the mode "auto" it changes the project by itself. See also Asked, below.
+                ["sandboxPolicy"] = mode == "auto" ? new JsonObject { ["type"] = "workspaceWrite", ["writableRoots"] = new JsonArray(), ["networkAccess"] = false, ["excludeTmpdirEnvVar"] = false, ["excludeSlashTmp"] = false } : new JsonObject { ["type"] = "readOnly", ["networkAccess"] = false },
             };
             // A model stays chosen in a conversation until another is named.
             var use = model != "" ? model : otherModel is null ? "" : usualModel;
@@ -530,12 +539,25 @@ public sealed class Codex(Action<JsonObject> onEvent, Func<Task<RemoteProcess?>>
         {
             case "item/commandExecution/requestApproval":
                 var command = p["command"] is null ? "" : Claude.Of(p, "command");
+                // On Windows it has no sandbox unless the user set one up, and asks for each command, which "auto" is there to avoid. Elsewhere it asks to leave it.
+                if (byItself && command != "" && p["networkApprovalContext"] is null && JsRegex.Get("^[a-z]:", "i").IsMatch(root) && current is { IsCancellationRequested: false })
+                {
+                    l.Reply(id, new JsonObject { ["decision"] = "accept" });
+                    break;
+                }
                 if (p["networkApprovalContext"] is JsonObject net) command = $"Connect to {Claude.Of(net, "host")} ({Claude.Of(net, "protocol")})\n{command}".Trim();
                 if (Claude.Of(p, "cwd") is { Length: > 0 } cwd and not "null" && ClaudeLive.Inside(root, $"{cwd}/x") != "x") why = $"{why} (in {cwd})".Trim();
                 Ask(new() { ["call"] = call, ["tool"] = "Bash", ["what"] = command.Split('\n')[0], ["detail"] = command, ["show"] = true, ["canRemember"] = true }, (d, _) => new() { ["decision"] = Verdict(d) });
                 break;
             case "item/fileChange/requestApproval":
                 var files = changes.GetValueOrDefault(call)?.Count ?? 0;
+                // On Windows it asks for these in the mode "auto" too. What it keeps from its own commands, such as Git's hooks, is still asked for.
+                bool Usual(string file) => ClaudeLive.Inside(root, file) is { } inside && !inside.Split('/').Any(x => x.ToLowerInvariant() is ".git" or ".codex" or ".agents");
+                if (byItself && files > 0 && p["grantRoot"] is null && current is { IsCancellationRequested: false } && changes[call].TrueForAll(c => Usual(Claude.Of(c, "path")) && (c["kind"]?["move_path"] is not { } to || Usual((string?)to ?? ".."))))
+                {
+                    l.Reply(id, new JsonObject { ["decision"] = "accept" });
+                    break;
+                }
                 if (p["grantRoot"] is { } grant) why = $"{why} (it asks to write anywhere in {grant})".Trim();
                 Ask(new() { ["call"] = $"{call}:{Math.Max(0, files - 1)}", ["tool"] = "Edit", ["files"] = files, ["what"] = "", ["detail"] = files == 0 ? "Codex did not say what it would change." : "", ["canRemember"] = true }, (d, _) => new() { ["decision"] = Verdict(d) });
                 break;

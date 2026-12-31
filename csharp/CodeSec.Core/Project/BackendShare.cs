@@ -105,7 +105,7 @@ public sealed partial class Backend
                 var (readOnly, approve) = ((bool?)a[0]?["readOnly"] ?? true, settings.On("collab", "approve"));
                 if (!window.Ask("Start sharing this project?", $"{(approve ? "Whoever you let in" : "Anyone with the link and the access code")} will be able to {(readOnly ? "view" : "view and edit")} files under:\n{root}\n\nWhat is in secret files such as .env and private keys is not shared.\n\n"
                     + $"{(this.server ? "The files are shared from the server, through this computer." : "This starts a small web server on your machine for them to connect to.")} It is reachable from this network immediately, and from the internet too if you add a public link (ngrok, or your own domain) next.", "Start sharing")) return null;
-                var server = new ShareServer(root, new(window.Home, readOnly, approve, () => settings.Now["collab"]?["secrets"] is JsonArray s ? [.. s.Select(S)] : [], guestVix, OnGuests, () => { if (sharing?.Root == root && open is { } o) OpenTarget(o.Root, o.Only, true); }, this.server, GuestAi("codex"), GuestAi("claude")));
+                var server = new ShareServer(root, new(window.Home, readOnly, approve, () => settings.Now["collab"]?["secrets"] is JsonArray s ? [.. s.Select(S)] : [], guestVix, OnGuests, () => { if (sharing?.Root == root && open is { } o) OpenTarget(o.Root, o.Only, true); }, this.server, GuestAiNames.Keys.ToDictionary(n => n, GuestAi), GuestAiNames));
                 await server.Start(this.server ? 0 : port ?? (int?)settings.Now["collab"]?["port"] ?? 0);
                 var mine = new Session(server, root);
                 mine.Host = server.ConnectHost(m => window.Send("collab-live", m)); // the host's own editor joins like any guest

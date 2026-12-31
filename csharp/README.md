@@ -73,12 +73,20 @@ waits for the user, as in the first version's panel. What it shows beyond that p
 takes a Claude account as well. It runs in a terminal that is only seen when it starts, asks for a permission, or has a screen of its own; menus of
 commands such as `/model` are cards, and what they answer comes from the record that Claude Code keeps.
 
+## opencode and GitHub Copilot
+
+`CodeSec.Core/Ai/Acp.cs` runs both over the Agent Client Protocol, with their own sign-in; the tabs are made by `CodeSec.App/look/codex.js`. A project
+can hold plugins and hooks for them that run without a question. For opencode a variable turns those off; Copilot starts in an empty folder and is
+given access to the project. For guests (`GuestAcp.cs`) each has a profile of its own, no tools but the one that asks the host, and a model that the
+host names. `acp-test.js`, `acp-guests-test.js` and `acp-gui-test.js` check this with the real programs and a stand-in for the model. They close off
+the internet, as opencode would otherwise use one of its free online models.
+
 ## Codex
 
 The Codex tab of the chat (`CodeSec.App/look/codex.js`) is only in this version. It runs OpenAI's Codex program, which has to be installed, through its
 `app-server` (`CodeSec.Core/Ai/Codex.cs`), so it takes a ChatGPT account or an API key and Codex itself keeps the sign-in. It is not in the installer.
 Every edit, and every command that Codex does not know to be harmless, waits for the user. The project's own `.codex/` settings are not loaded. It
-works on projects on this computer, not on servers. `codex-test.js` checks all this with the real program and a stand-in for the model.
+also works on servers, where it runs with the sign-in it has there. In the mode "auto" its sandbox lets it change the project. `codex-test.js` checks all this with the real program and a stand-in for the model.
 
 ## Files in the chats
 

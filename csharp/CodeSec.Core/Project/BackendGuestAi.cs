@@ -9,7 +9,7 @@ using CodeSec.Core.Share;
 namespace CodeSec.Core.Project;
 
 /// <summary>
-/// Codex and Claude Code, for the guests of a share. If the project is on a server, the guests are connected to that, but these still run on the user's own
+/// Codex, Claude Code, opencode and Copilot, for the guests of a share. If the project is on a server, the guests are connected to that, but these still run on the user's own
 /// computer: so the sign-in never leaves it, and the user is asked there. The agent on the server passes on what guests write, over the
 /// connection that is there anyway, and runs a command that the user allowed, since that is where the project is.
 /// </summary>
@@ -17,7 +17,7 @@ public sealed partial class Backend
 {
     /* ---- For the guests of a share ---- */
     private Dictionary<string, GuestTalks> guestAis = [];
-    private static int guestCommands; // counts them, for both
+    private static int guestCommands; // counts them, for all
     private void RestGuestAis() { foreach (var ai in guestAis.Values) ai.Rest(); }
     /// <summary>All guests wait in one line. It costs the user something, so there is a limit for all of them together.</summary>
     private sealed class GuestTalks : IGuestAi
@@ -43,7 +43,7 @@ public sealed partial class Backend
         }
         /// <summary>For the Cloud tab.</summary>
         public object State(bool on, bool ready, string error) => program is GuestClaude c ? new { on, ready, error, spent = Math.Round(c.Spent, 2), limit = b.GuestLimit } : new { on, ready, error };
-        private bool On => !b.server && !b.settings.NoAi && b.settings.On(who, "guests");
+        private bool On => !b.server && !b.settings.NoAi && b.ChatOn(ChatOf(who)) && b.settings.On(who, "guests");
         public bool Enabled { get { if (!On) return false; if (!ready) looking ??= Task.Run(async () => { try { if (await Look()) b.GuestAiChanged(); } catch (CodeSecException) { /* it stays off; the Cloud tab says why */ } }); return ready; } }
         /// <summary>Whether it may ask the host to run something.</summary>
         private bool Commands => b.settings.On(who, "guestCommands");
@@ -116,6 +116,23 @@ public sealed partial class Backend
             ["codex"] = new(this, "codex", "Codex", onAccount => new GuestCodex(Path.Combine(window.Data, "codex-guests"), profile => CodexProgram() is var (file, before) ? Codex.Here(file, before, profile) : null, () => settings.Text("codex", "model"), () => settings.On("codex", "guestCommands"), onAccount)),
             ["claude"] = new(this, "claude", "Claude Code", onAccount => new GuestClaude(Path.Combine(window.Data, "claude-guests"), ClaudeProgram, () => settings.Text("claude", "model"), () => GuestLimit, onAccount)),
         };
+        foreach (var p in AcpProgram.All)
+        {
+            var id = p.Id;
+            guestAis[id] = new(this, id, p.Name, _ => new GuestAcp(p, Path.Combine(window.Data, $"{id}-guests"), () => AcpProgramHere(p), () => new(settings.Text(id, "guestAddress").Trim(), settings.Text(id, "guestModel").Trim(), vault.Read(GuestKey(id)))));
+            Ai(id, $"{id}-guests-model", async a =>
+            {
+                var (address, model, key) = (S(a[0]).Trim(), S(a[1]).Trim(), (string?)a.ElementAtOrDefault(2));
+                // A key belongs to the address it was given for.
+                if (key is not null || address != settings.Text(id, "guestAddress")) vault.Write(GuestKey(id), string.IsNullOrWhiteSpace(key) ? null : key.Trim());
+                settings.Set(id, "guestAddress", address);
+                settings.Set(id, "guestModel", model);
+                var ai = guestAis[id];
+                ai.Rest();
+                if (!settings.On(id, "guests")) return ai.State(false, false, "");
+                try { return ai.State(true, await ai.Look(), ""); } catch (CodeSecException e) { return ai.State(true, false, e.Message); } finally { GuestAiChanged(); }
+            });
+        }
         foreach (var (who, ai) in guestAis) GuestAiRequests(who, ai);
         Ai("claude-guests-limit", async a =>
         {
@@ -125,12 +142,14 @@ public sealed partial class Backend
             return GuestLimit;
         });
     }
+    private static string GuestKey(string who) => $"{who}-guests-key";
+    private static readonly Dictionary<string, string> GuestAiNames = new() { ["codex"] = "Codex", ["claude"] = "Claude Code", ["opencode"] = "opencode", ["copilot"] = "GitHub Copilot" };
     private void GuestAiRequests(string who, GuestTalks ai)
     {
-        var (codex, name) = (who == "codex", who == "codex" ? "Codex" : "Claude Code");
+        var (codex, name, acp) = (who == "codex", GuestAiNames[who], AcpProgram.All.FirstOrDefault(p => p.Id == who));
         On($"{who}-guests-state", async _ =>
         {
-            if (!settings.On(who, "guests") || settings.NoAi) return ai.State(false, false, "");
+            if (!settings.On(who, "guests") || settings.NoAi || !ChatOn(ChatOf(who))) return ai.State(false, false, "");
             try { return ai.State(true, await ai.Look(), ""); } catch (CodeSecException e) { return ai.State(true, false, e.Message); }
         });
         Do($"{who}-guests-answer", a => ai.Answer((int?)a[0] ?? 0, a[1]?.GetValueKind() == JsonValueKind.True));
@@ -138,7 +157,7 @@ public sealed partial class Backend
         {
             var on = a[0]?.GetValueKind() == JsonValueKind.True;
             if (on == settings.On(who, "guestCommands")) return on;
-            if (on && !window.Ask($"Let {name} ask to run commands for guests?", $"Guests who can edit may then have {name} look at, change, build or test the project with commands on this computer, or on the server if the project is on one.\n\nYou see every command first, and it only runs if you click \"run it\". Read it before you do: a command can do anything that you can do there, also outside the project, and what it prints goes to the guest and to {(codex ? "OpenAI" : "Anthropic")}. Files such as .env are not kept secret from a command.", "Let it ask")) return false;
+            if (on && !window.Ask($"Let {name} ask to run commands for guests?", $"Guests who can edit may then have {name} look at, change, build or test the project with commands on this computer, or on the server if the project is on one.\n\nYou see every command first, and it only runs if you click \"run it\". Read it before you do: a command can do anything that you can do there, also outside the project, and what it prints goes to the guest and to {(acp is not null ? "the company whose model answers" : codex ? "OpenAI" : "Anthropic")}. Files such as .env are not kept secret from a command.", "Let it ask")) return false;
             settings.Set(who, "guestCommands", on);
             ai.Rest(); // it starts again with the tool, or without
             await Task.CompletedTask;
@@ -153,15 +172,20 @@ public sealed partial class Backend
                 ai.Rest();
                 return ai.State(false, false, "");
             }
-            if ((codex ? CodexProgram() : ClaudeProgram()) is null) throw new CodeSecException(codex ? Codex.Missing : "The Claude Code program is missing. Reinstall CodeSec, or install the Claude Code extension for VS Code.");
+            NeedChat(ChatOf(who));
+            if (acp is not null && AcpProgramHere(acp) is null) throw new CodeSecException(acp.Missing);
+            if (acp is null && (codex ? CodexProgram() : ClaudeProgram()) is null) throw new CodeSecException(codex ? Codex.Missing : "The Claude Code program is missing. Reinstall CodeSec, or install the Claude Code extension for VS Code.");
             if (!settings.On(who, "guests"))
             {
-                if (!window.Ask($"Let guests chat with {name}?", codex
+                if (!window.Ask($"Let guests chat with {name}?", acp is not null
+                    ? $"What guests write, and the file they have open if they send it along, goes to the model that you name next: up to 60 messages an hour, for all guests together. {(who == "copilot" ? "Your GitHub sign-in is not used, as GitHub lets a login be used by one person only." : "Your own sign-ins in opencode are not used. Without an address it uses a free model of opencode's list, which may learn from what is sent.")} With a paid model, you pay for what guests ask, so set a limit there.\n\n{name} can only talk there. It cannot open, change or run anything on this computer, unless you turn on commands below that."
+                    : codex
                     ? "What guests write, and the file they have open if they send it along, goes to OpenAI. It counts towards your ChatGPT plan: up to 60 messages an hour, for all guests together.\n\nCodex can only talk there. It cannot open, change or run anything on this computer, unless you turn on commands below that. It is kept apart from your own Codex, so you sign in once more for it."
                     : $"What guests write, and the file they have open if they send it along, goes to Anthropic. It is billed by use to the Claude Console account that you sign in with next. Your Claude plan is not used: Anthropic does not allow that for other people.\n\nCodeSec stops at about ${GuestLimit:0.##} a month, for all guests together, which you can change. That goes by Claude Code's own estimate, so set a limit in the Console too.\n\nClaude Code can only talk there. It cannot open, change or run anything on this computer, unless you also let it ask you to run commands.", "Let them")) return ai.State(false, false, "");
                 settings.Set(who, "guests", true);
             }
-            var ready = await ai.Look();
+            bool ready;
+            try { ready = await ai.Look(); } catch (CodeSecException e) when (acp is not null) { return ai.State(true, false, e.Message); } // a model may have to be named first
             if (!ready && await ai.SignIn() is { } page) window.Open(page);
             GuestAiChanged();
             return ai.State(true, ready, "");
@@ -229,7 +253,7 @@ public sealed partial class Backend
     private Dictionary<string, FarAi>? farAis;
     private void ServeFarAis()
     {
-        farAis = new() { ["codex"] = new(this, "codex", "Codex"), ["claude"] = new(this, "claude", "Claude Code") };
+        farAis = GuestAiNames.ToDictionary(n => n.Key, n => new FarAi(this, n.Key, n.Value));
         Do("ai-far-on", a =>
         {
             var (far, on) = (farAis[S(a[0])], a[1]?.GetValueKind() == JsonValueKind.True);

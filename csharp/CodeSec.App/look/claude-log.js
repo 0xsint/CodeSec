@@ -362,6 +362,13 @@ const CG = (() => {
     select.onchange?.();
     return o.text;
   }
+  /** How much an assistant may do by itself. */
+  const MODES = [['ask', 'ask first'], ['auto', 'auto'], ['read', 'read only']];
+  /** Remembers what was chosen in a list of modes. */
+  function keepMode(select, id) {
+    try { const last = localStorage.getItem(`mode-${id}`); if ([...select.options].some((o) => o.value === last)) select.value = last; } catch { /* the first */ }
+    select.addEventListener('change', () => { try { localStorage.setItem(`mode-${id}`, select.value); } catch { /* not remembered */ } });
+  }
   /** What every chat can be asked to do with the open file or the project. */
   const ASKS = [
     { name: 'explain', about: 'Explain what the code does', text: 'Explain what this code does, step by step.' },
@@ -456,5 +463,5 @@ const CG = (() => {
   }
   /** The chats that "Include in Context" can add to: { names } where files are named, { attached } for what is sent along. */
   const contexts = {};
-  return { nameOf, button, spacer, meter, useModel, ASKS, conversation, approvals, mentions, attachments, contexts };
+  return { nameOf, button, spacer, meter, useModel, ASKS, MODES, keepMode, conversation, approvals, mentions, attachments, contexts };
 })();

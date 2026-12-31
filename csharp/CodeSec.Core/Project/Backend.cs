@@ -173,6 +173,7 @@ public sealed partial class Backend : IDisposable
         Talking();
         Claudes();
         Codexes();
+        Acps();
         GuestAis();
         Sharing();
         Ports();
@@ -298,7 +299,7 @@ public sealed partial class Backend : IDisposable
         var changed = open?.Root != root;
         var mine = open = new(root, only);
         lastFolder = root;
-        if (changed) { ClaudeOpened(root); CodexOpened(root); Announce(); ResetLanguages(); } else lsp.Refresh();
+        if (changed) { ClaudeOpened(root); CodexOpened(root); AcpsOpened(root); Announce(); ResetLanguages(); } else lsp.Refresh();
         ShowOnDiscord();
         window.Send("scanning", new { root, only, count = 0 });
         _ = Task.Run(async () =>

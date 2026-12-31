@@ -211,7 +211,8 @@ public sealed class GuestClaude(string folder, Func<(string File, string[] Args)
                     if (!ran) refused = true;
                     return said.Replace("@", Apart);
                 }
-                catch (Exception e) when (e is OperationCanceledException or CodeSecException or IOException or InvalidOperationException) { return "It could not be run."; }
+                catch (OperationCanceledException) { await Task.Delay(1500); return "It was stopped."; } // it is ended before that, and does not ask the model once more
+                catch (Exception e) when (e is CodeSecException or IOException or InvalidOperationException) { return "It could not be run."; }
             });
 
         Request("start", new() { ["subtype"] = "initialize", ["sdkMcpServers"] = run is null ? new JsonArray() : new JsonArray("codesec") });

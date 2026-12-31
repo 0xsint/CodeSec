@@ -206,6 +206,7 @@ public sealed partial class Backend
         window.Title($"{r.Label} - CodeSec");
         ClaudeOpened(r.Label);
         CodexOpened(r.Label);
+        AcpsOpened(r.Label);
         ResetLanguages();
         ShowOnDiscord();
         Announce();

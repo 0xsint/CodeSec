@@ -30,7 +30,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     // One screen, and one icon for it in the side bar.
     await js("showWindow('generate')");
     await until(() => js("document.getElementById('win-generate').checkVisibility()"), 'generate, in the chat screen');
-    assert.deepEqual(await js("[...document.querySelectorAll('.cg-kinds button')].map((b) => b.textContent)"), ['Claude', 'Claude Code', 'Codex', 'Local model', 'Generate']);
+    assert.deepEqual(await js("[...document.querySelectorAll('.cg-kinds button')].map((b) => b.textContent)"), ['Claude', 'Claude Code', 'Codex', 'opencode', 'Copilot', 'Local model', 'Generate']);
     assert.ok(await js("WINDOWS.includes('chat') && !WINDOWS.includes('claude') && !WINDOWS.includes('generate')"));
 
     // The local model gets a dropped file, also with the next question.
@@ -87,6 +87,12 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     const content = told().find((m) => m.type === 'user').message.content;
     assert.deepEqual(content.map((c) => c.source?.media_type || c.text), ['image/png', 'image/jpeg', 'hello']);
     assert.equal(content[0].source.data, PNG);
+    // The mode "auto" is Claude Code's own.
+    await js("(async () => { settings = await api.settingsSet({ ...await api.settingsGet(), claude: { ...settings.claude, auto: true } }); $('claude-mode').value = 'auto'; })()");
+    await send('claude-text', 'claude-ask', 'hello');
+    await until(() => told().some((m) => m.args?.includes('--permission-mode=auto')), 'the mode');
+    await until(async () => /^done/.test(await text('claude-status')), 'the end of that');
+    await js("$('claude-mode').value = 'ask'");
 
     // Claude Code: its own questions in its terminal, all else as cards.
     await click('Claude Code');
@@ -112,12 +118,16 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     const saved = /^@"([^"]+)" fix it\nplease$/.exec(said);
     assert.ok(saved && fs.readFileSync(saved[1]).toString('base64') === PNG, said);
     assert.ok(saved[1].startsWith(data.replace(/\\/g, '/')), 'not in the project');
-    assert.ok(await js("document.querySelector('.cg-screen').checkVisibility() && document.getElementById('claude-term').checkVisibility()"), 'what is approved can be seen in the terminal');
+    assert.ok(!await terminal(), 'its question is a card');
+    assert.match(await js("document.querySelector('.cg-menu .cg-screen-text').textContent"), /Do you want to make this edit to app\.js\?/);
+    // The terminal can be seen meanwhile, and be put away again.
+    await click('show terminal'); assert.ok(await terminal() && await shown('Yes, allow all edits'));
+    await click('show conversation'); assert.ok(!await terminal() && await shown('Yes, allow all edits'));
     assert.ok(!/not to be seen/.test(await text('claude-view-terminal')));
     await shot('c6-approve');
     await click('Yes');
     await until(async () => /Finished\./.test(await text('claude-view-terminal')), 'the end of it');
-    await until(() => js("!document.querySelector('.cg-screen').checkVisibility()"), 'the terminal to step back');
+    assert.ok(!await terminal());
     assert.deepEqual(await js("[...document.querySelectorAll('#claude-view-terminal .you')].map((n) => n.textContent)"), ['📎 my shot.png fix it\nplease']);
     const usage = (where, what) => js(`document.querySelector('${where} .cg-usage ${what}').innerText.replace(/\\s+/g, ' ')`);
     await until(async () => await usage('#claude-view-terminal', 'summary') === 'Usage 5 h 42% week 83% context 31%', 'what is used of the plan', 15000);
@@ -166,7 +176,21 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     await send('claude-term-text', 'claude-term-ask', '/cost'); // has a screen of its own
     await until(terminal, 'the terminal, for a command that needs it');
     await js("api.claudeTermWrite('\\x1b')");
-    await click('show terminal').catch(() => {});
+    await until(async () => !await terminal(), 'the terminal to go with that screen');
+    await send('claude-term-text', 'claude-term-ask', '/cost');
+    await until(terminal, 'the terminal again');
+    await click('show conversation'); // closes that screen too
+    assert.ok(!await terminal());
+    await pause(2500);
+    assert.ok(!await terminal(), 'and it stays away');
+    // Another mode starts it again, with the conversation.
+    await js("(async () => { settings = await api.settingsSet({ ...await api.settingsGet(), claude: { ...settings.claude, auto: true } }); const m = $('claude-term-mode'); m.value = 'auto'; await m.onchange(); })()");
+    await until(() => shown('Yes, I trust this folder'), 'its question after that');
+    const args = told().filter((m) => m.args).at(-1).args;
+    assert.equal(args[args.indexOf('--permission-mode') + 1], 'auto'); assert.ok(args.includes('--resume'));
+    await click('Yes, I trust this folder');
+    await until(async () => !await terminal() && await shown('/model'), 'it to be ready again');
+    await click('show terminal');
     await shot('c8-terminal');
     await click('stop');
     await until(() => shown('start Claude Code'), 'the way to start it again');

@@ -98,6 +98,7 @@ if (at > 0 && process.env.FAKE_TUI) { // the same with a screen, menus and a rec
     if (answered) { answered(s); return; }
     if (s === '\r') { enter(); return; }
     input += s.replace(/\x1b\[20[01]~/g, '');
+    if (s.startsWith('\x1b[200~@')) for (const end = Date.now() + 700; Date.now() < end;); // busy: what is typed meanwhile comes in one piece, where Enter is no Enter
     box();
   });
   process.stdin.resume(); // closing the other reader paused it, and the program would end

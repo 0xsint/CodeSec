@@ -34,7 +34,7 @@ public sealed class GuestAiException(string message) : CodeSecException(message)
 public sealed record ShareGuest(string Id, string Name, string State, bool ReadOnly);
 
 /// <summary>What the share needs to know. Secrets: the user's own patterns. OnChange: a guest changed something on the disk.</summary>
-public sealed record ShareOptions(string Home, bool ReadOnly, bool Approve, Func<string[]> Secrets, IGuestAi Vix, Action<bool, List<ShareGuest>> OnGuests, Action OnChange, bool Loopback = false, IGuestAi? Codex = null, IGuestAi? Claude = null);
+public sealed record ShareOptions(string Home, bool ReadOnly, bool Approve, Func<string[]> Secrets, IGuestAi Vix, Action<bool, List<ShareGuest>> OnGuests, Action OnChange, bool Loopback = false, IReadOnlyDictionary<string, IGuestAi>? Ais = null, IReadOnlyDictionary<string, string>? AiNames = null);
 
 /// <summary>
 /// A small web server through which others, on this network or anywhere through a tunnel, see and, if they may, edit the open
@@ -435,7 +435,7 @@ public sealed class ShareServer
             me.Peer = live.Connect(me.Send, false, guest?.Name ?? "Guest", guest?.Id, () => OnlyReads(guest));
             clients.Add(me);
             if (guest is not null) { guest.Clients.Add(me); TellGuests(); }
-            me.Send(new { type = "hello", rev, readOnly = OnlyReads(guest), vix = options.Vix.Enabled, codex = options.Codex?.Enabled ?? false, claude = options.Claude?.Enabled ?? false, colour = me.Peer.Given });
+            me.Send(new { type = "hello", rev, readOnly = OnlyReads(guest), vix = options.Vix.Enabled, codex = Ai("codex")?.Enabled ?? false, claude = Ai("claude")?.Enabled ?? false, opencode = Ai("opencode")?.Enabled ?? false, copilot = Ai("copilot")?.Enabled ?? false, colour = me.Peer.Given });
             writing = me.Write(ws);
         }
         try
@@ -454,9 +454,9 @@ public sealed class ShareServer
                 var type = m["type"] is JsonValue v && v.TryGetValue<string>(out var named) ? named : "";
                 switch (type)
                 {
-                    case "vix-ask" or "codex-ask" or "claude-ask": _ = AskAi(me, type[..^4], m); break;
-                    case "vix-stop" or "codex-stop" or "claude-stop": lock (gate) me.Talks.GetValueOrDefault(type[..^5])?.Asking?.Cancel(); break;
-                    case "vix-reset" or "codex-reset" or "claude-reset": lock (gate) EndTalk(me, type[..^6]); break;
+                    case var _ when type.EndsWith("-ask", StringComparison.Ordinal) && Ai(type[..^4]) is not null: _ = AskAi(me, type[..^4], m); break;
+                    case var _ when type.EndsWith("-stop", StringComparison.Ordinal) && Ai(type[..^5]) is not null: lock (gate) me.Talks.GetValueOrDefault(type[..^5])?.Asking?.Cancel(); break;
+                    case var _ when type.EndsWith("-reset", StringComparison.Ordinal) && Ai(type[..^6]) is not null: lock (gate) EndTalk(me, type[..^6]); break;
                     default: lock (gate) live.Receive(me.Peer, m); break;
                 }
             }
@@ -476,8 +476,8 @@ public sealed class ShareServer
         }
     }
 
-    /* ---- Vix, Codex and Claude Code ---- */
-    private IGuestAi? Ai(string who) => who switch { "vix" => options.Vix, "codex" => options.Codex, _ => options.Claude };
+    /* ---- Vix and the other assistants ---- */
+    private IGuestAi? Ai(string who) => who == "vix" ? options.Vix : options.Ais?.GetValueOrDefault(who);
     private void EndTalk(Client c, string who)
     {
         if (c.Talks.GetValueOrDefault(who) is not { Session: { } session } talk) return;
@@ -489,7 +489,7 @@ public sealed class ShareServer
     public void AiChanged()
     {
         lock (gate)
-            foreach (var who in new[] { "vix", "codex", "claude" })
+            foreach (var who in (options.Ais?.Keys ?? []).Prepend("vix"))
             {
                 var on = Ai(who)?.Enabled ?? false;
                 foreach (var c in clients) { if (!on) EndTalk(c, who); c.Send(new { type = $"{who}-on", on }); }
@@ -497,7 +497,7 @@ public sealed class ShareServer
     }
     private async Task AskAi(Client c, string who, JsonNode m)
     {
-        var name = who switch { "vix" => "Vix", "codex" => "Codex", _ => "Claude Code" };
+        var name = who == "vix" ? "Vix" : options.AiNames?.GetValueOrDefault(who) ?? who;
         static string Text(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
         var id = m["id"]?.DeepClone();
         void Say(string kind, object? value) => c.Send(new Dictionary<string, object?> { ["type"] = who, ["id"] = id, [kind] = value });

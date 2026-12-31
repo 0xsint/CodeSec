@@ -285,7 +285,7 @@ public sealed partial class Backend : LanguageServers.IHost
         if (settings.On("editor", "languageServers") != serversBefore) ResetLanguages();
         SharingSettings(rulesBefore);
         remote?.SettingsChanged();
-        if (settings.NoAi) StopAi();
+        if (settings.NoAi) StopAi(); else StopChats();
         if (!settings.On("vix", "show")) asking?.Cancel();
     }
     /// <summary>Looks whether another CodeSec window changed the settings.</summary>

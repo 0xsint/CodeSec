@@ -42,14 +42,14 @@ public sealed partial class Backend
             window.Send("codex-gui", ForWindow(e));
         }, StartCodex);
 
-        Ai("codex-state", async _ =>
+        Ai("codex", "codex-state", async _ =>
         {
             var on = remote;
             if (!await HasCodex()) return new { missing = true, server = on?.Id };
             var (ready, account, models) = await codex.State();
             return new { ready, account, models, server = on?.Id, model = settings.Text("codex", "model") };
         });
-        Ai("codex-sign-in", async a =>
+        Ai("codex", "codex-sign-in", async a =>
         {
             var on = remote;
             if (!await HasCodex()) { window.Open("https://developers.openai.com/codex/cli"); return null; }
@@ -59,8 +59,8 @@ public sealed partial class Backend
             window.Open(page);
             return new { code, page };
         });
-        Ai("codex-send", async a => await SendToCodex(S(a[0]!["text"]), (string?)a[0]!["mode"], Attachment.Many(a[0]!["files"]), (string?)a[0]!["command"]));
-        Ai("codex-skills", async _ => await HasCodex() ? await codex.Skills(remote?.Root ?? Current.Root) : null);
+        Ai("codex", "codex-send", async a => await SendToCodex(S(a[0]!["text"]), (string?)a[0]!["mode"], Attachment.Many(a[0]!["files"]), (string?)a[0]!["command"]));
+        Ai("codex", "codex-skills", async _ => await HasCodex() ? await codex.Skills(remote?.Root ?? Current.Root) : null);
         Do("codex-answer", a => codex.Answer((int)a[0]!, a.ElementAtOrDefault(1) ?? new JsonObject()));
         Do("codex-stop", _ => codex.Stop());
         Do("codex-reset", _ => { codex.Resume(null); if (codexProject is { } p) codexConversations.Update(p, k => k with { Panel = null, Log = [] }); });
@@ -85,9 +85,10 @@ public sealed partial class Backend
             if (!window.Ask("Turn on Codex?", "Unlike the on-device chat, this sends your messages, and the project files Codex reads, to OpenAI over the internet. It counts towards your ChatGPT plan, or is billed to your API key.\n\nCodex asks before it changes a file, and before commands that it does not know to be harmless. You can turn this off again in Settings.", "Turn on")) return new { cancelled = true };
             settings.Set("codex", "enable", true);
         }
+        if (mode == "auto" && !AutoAllowed("codex", "Codex", on is null && OperatingSystem.IsWindows() ? Unlimited : "Its sandbox keeps its commands to the project, without the network. It asks when it needs more.")) return new { cancelled = true };
         var attached = Attachment.ForCodex(files, on is null ? Path.Combine(window.Data, "attachments") : null);
         codexConversations.Add(project, "you", command is not null ? $"/{command} {text}".Trim() : files.Count == 0 ? text : $"{text}\n[attached: {string.Join(", ", files.Select(f => f.Name))}]".Trim());
         try { return new { stopped = await codex.Send(root, text, mode, settings.Text("codex", "model"), attached, command) }; }
-        finally { if (mode == "ask" && remote == on && (on is not null || open?.Root == root)) Rescan(); }
+        finally { if (mode is "ask" or "auto" && remote == on && (on is not null || open?.Root == root)) Rescan(); }
     }
 }

@@ -42,7 +42,9 @@
   model.title = 'Which Claude model answers';
   model.setAttribute('aria-label', 'Model');
   modes.setAttribute('aria-label', 'Mode');
-  modes.title = 'Read only takes the tools away that change files or run commands';
+  modes.title = 'Ask first: Claude asks before it changes files or runs commands. Auto: it works by itself, and only asks about what looks dangerous. Read only: it cannot do either';
+  if (![...modes.options].some((o) => o.value === 'auto')) modes.options[0].after(new Option('auto', 'auto'));
+  CG.keepMode(modes, 'claude');
   field.placeholder = 'Ask Claude, or tell it what to change. / for commands, @ names a file';
   field.setAttribute('aria-label', 'Message to Claude');
   // Its own, and those of Claude Code's that work without a terminal, if this version has them.
@@ -190,7 +192,7 @@
       return;
     }
     const mode = modes.value;
-    if (mode === 'ask' && unsaved()) { status.textContent = 'save your open files first, so Claude sees your changes and saving later does not undo its edits.'; return; }
+    if (mode !== 'read' && unsaved()) { status.textContent = 'save your open files first, so Claude sees your changes and saving later does not undo its edits.'; return; }
     field.value = '';
     names.close();
     took = cost = null;

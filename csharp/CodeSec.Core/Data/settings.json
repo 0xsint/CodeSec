@@ -94,6 +94,8 @@
   "token": ""
  },
  "claude": {
+  "auto": false,
+  "codeMode": "",
   "enable": false,
   "guestCommands": false,
   "guestLimit": 5,
@@ -103,7 +105,35 @@
  "remote": {
   "forwardPorts": true
  },
+ "chats": {
+  "claude": true,
+  "claudeCode": true,
+  "codex": true,
+  "opencode": true,
+  "copilot": true,
+  "local": true,
+  "generate": true
+ },
+ "opencode": {
+  "auto": false,
+  "enable": false,
+  "guestAddress": "",
+  "guestCommands": false,
+  "guestModel": "",
+  "guests": false,
+  "model": ""
+ },
+ "copilot": {
+  "auto": false,
+  "enable": false,
+  "guestAddress": "",
+  "guestCommands": false,
+  "guestModel": "",
+  "guests": false,
+  "model": ""
+ },
  "codex": {
+  "auto": false,
   "enable": false,
   "guestCommands": false,
   "guests": false,
